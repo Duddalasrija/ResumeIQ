@@ -1,0 +1,6 @@
+{
+  "name": "ResumeIQ",
+  "description": "AI-powered resume analyzer, ATS compatibility checker, job description matcher, resume builder, and career readiness platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

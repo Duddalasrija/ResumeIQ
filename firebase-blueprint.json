@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and privacy preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "targetRole": { "type": "string", "maxLength": 120 },
+        "experienceLevel": { "type": "string", "enum": ["student", "graduate", "mid", "senior"] },
+        "storeResumeText": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "targetRole", "experienceLevel", "storeResumeText", "createdAt", "updatedAt"]
+    },
+    "ResumeReport": {
+      "title": "ResumeReport",
+      "description": "Stored AI resume analysis and ATS evaluation report owned by a single user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "fileType": { "type": "string", "enum": ["pdf", "docx", "builder"] },
+        "fileSize": { "type": "number" },
+        "atsScore": { "type": "number" },
+        "candidateName": { "type": "string", "maxLength": 150 },
+        "extractedTextStored": { "type": "boolean" },
+        "extractedText": { "type": "string", "maxLength": 50000 },
+        "analysisPayload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fileName", "fileType", "fileSize", "atsScore", "candidateName", "extractedTextStored", "analysisPayload", "createdAt", "updatedAt"]
+    },
+    "JobMatch": {
+      "title": "JobMatch",
+      "description": "Job description compatibility comparison linked to a resume report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "compatibilityScore": { "type": "number" },
+        "matchPayload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reportId", "jobTitle", "compatibilityScore", "matchPayload", "createdAt"]
+    },
+    "ResumeImprovement": {
+      "title": "ResumeImprovement",
+      "description": "AI rewrite suggestion history for a resume section.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "section": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "originalContent": { "type": "string", "maxLength": 15000 },
+        "improvedContent": { "type": "string", "maxLength": 15000 },
+        "explanation": { "type": "string", "maxLength": 5000 },
+        "applied": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reportId", "section", "originalContent", "improvedContent", "explanation", "applied", "createdAt"]
+    },
+    "ResumeDraft": {
+      "title": "ResumeDraft",
+      "description": "User-created resume draft from the AI Resume Builder.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "templateId": { "type": "string", "enum": ["executive", "modern", "minimal"] },
+        "resumeData": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "templateId", "resumeData", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and resume retention preferences."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ResumeReport" },
+      "description": "Resume analysis and ATS score reports."
+    },
+    "/jobMatches/{matchId}": {
+      "schema": { "$ref": "#/entities/JobMatch" },
+      "description": "Saved job description compatibility analyses."
+    },
+    "/improvements/{improvementId}": {
+      "schema": { "$ref": "#/entities/ResumeImprovement" },
+      "description": "Saved AI resume improvement suggestions."
+    },
+    "/resumeDrafts/{draftId}": {
+      "schema": { "$ref": "#/entities/ResumeDraft" },
+      "description": "User-authored resumes from the Resume Builder."
+    }
+  }
+}
