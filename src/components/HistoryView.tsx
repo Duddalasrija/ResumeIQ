@@ -31,6 +31,7 @@ export const HistoryView: React.FC = () => {
   const [compareA, setCompareA] = useState<string>(reports[0]?.id || '');
   const [compareB, setCompareB] = useState<string>(reports[1]?.id || '');
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const repA = reports.find((r) => r.id === compareA) || reports[0] || null;
   const repB = reports.find((r) => r.id === compareB) || reports[1] || null;
@@ -54,8 +55,11 @@ export const HistoryView: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     setDeletingId(id);
+    setDeleteError(null);
     try {
       await removeReportRecord(id);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete this report. Please retry.');
     } finally {
       setDeletingId(null);
     }
@@ -79,6 +83,8 @@ export const HistoryView: React.FC = () => {
           Upload New Version
         </button>
       </div>
+
+      {deleteError && <div role="alert" className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">{deleteError}</div>}
 
       {/* Version Comparison */}
       {reports.length >= 2 && (

@@ -189,10 +189,29 @@ export async function listUserReports(uid: string): Promise<ResumeReportRecord[]
   }
 }
 
-export async function deleteResumeReport(reportId: string): Promise<void> {
+export async function deleteResumeReport(uid: string, reportId: string): Promise<void> {
   const path = `reports/${reportId}`;
   try {
-    await deleteDoc(doc(db, 'reports', reportId));
+    const reportRef = doc(db, 'reports', reportId);
+    const report = await getDoc(reportRef);
+    if (!report.exists() || report.data().userId !== uid) return;
+
+    for (const collectionName of ['jobMatches', 'improvements']) {
+      while (true) {
+        const related = query(
+          collection(db, collectionName),
+          where('userId', '==', uid),
+          where('reportId', '==', reportId),
+          limit(450)
+        );
+        const snapshot = await getDocs(related);
+        if (snapshot.empty) break;
+        const batch = writeBatch(db);
+        snapshot.docs.forEach((item) => batch.delete(item.ref));
+        await batch.commit();
+      }
+    }
+    await deleteDoc(reportRef);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -432,15 +451,19 @@ export async function deleteResumeDraft(draftId: string): Promise<void> {
 export async function deleteAllUserSavedRecords(uid: string): Promise<void> {
   const collections = ['reports', 'jobMatches', 'improvements', 'resumeDrafts'];
   for (const colName of collections) {
-    try {
-      const q = query(collection(db, colName), where('userId', '==', uid), limit(100));
-      const snap = await getDocs(q);
-      if (snap.empty) continue;
-      const batch = writeBatch(db);
-      snap.docs.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, colName);
+    // Stay below Firestore's 500-write batch maximum and repeat until the
+    // user-owned query is empty. The ownership filter is required by rules.
+    while (true) {
+      try {
+        const q = query(collection(db, colName), where('userId', '==', uid), limit(450));
+        const snap = await getDocs(q);
+        if (snap.empty) break;
+        const batch = writeBatch(db);
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, colName);
+      }
     }
   }
 }

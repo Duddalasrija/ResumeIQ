@@ -124,7 +124,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               route === 'improve' ? 'text-indigo-600' : 'text-slate-400'
             }`}
           />
-          <span className="truncate">AI Resume Improver</span>
+          <span className="truncate">Resume Improver</span>
         </button>
       </nav>
 

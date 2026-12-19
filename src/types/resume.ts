@@ -90,6 +90,7 @@ export interface ResumeAnalysisPayload {
   projects: ProjectItem[];
   certifications: string[];
   achievements: string[];
+  activities?: string[];
   areaEvaluations: AreaEvaluation[];
   strengths: string[];
   weaknesses: string[];
@@ -243,6 +244,7 @@ export interface BuilderResumeData {
   workExperience: ExperienceItem[];
   certifications: string[];
   achievements: string[];
+  activities?: string[];
   languages: string[];
 }
 

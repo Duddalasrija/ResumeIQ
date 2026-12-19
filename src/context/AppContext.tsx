@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut as fbSignOut, type User } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import {
@@ -138,6 +138,7 @@ export function reconstructTextFromReport(report: ResumeReportRecord): string {
   }
   if (p.certifications.length) parts.push(`CERTIFICATIONS\n${p.certifications.join('\n')}`);
   if (p.achievements.length) parts.push(`ACHIEVEMENTS\n${p.achievements.join('\n')}`);
+  if (p.activities?.length) parts.push(`ACTIVITIES\n${p.activities.join('\n')}`);
   return parts.join('\n\n');
 }
 
@@ -157,8 +158,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeReport, setActiveReport] = useState<ResumeReportRecord | null>(null);
   const [activeResumeText, setActiveResumeText] = useState<string>('');
   const [activeJobMatch, setActiveJobMatch] = useState<JobMatchRecord | null>(null);
+  const previousUid = useRef<string | null>(null);
+  const loadRequest = useRef(0);
 
   const loadWorkspaceData = useCallback(async (firebaseUser: User) => {
+    const requestId = ++loadRequest.current;
     setDataLoading(true);
     setDataError(null);
     try {
@@ -170,6 +174,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           listImprovements(firebaseUser.uid),
           listResumeDrafts(firebaseUser.uid),
         ]);
+
+      if (requestId !== loadRequest.current || auth.currentUser?.uid !== firebaseUser.uid) return;
 
       setProfile(userProf);
       setReports(userReports);
@@ -190,20 +196,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         err instanceof Error ? err.message : 'Unable to load your saved workspace.'
       );
     } finally {
-      setDataLoading(false);
+      if (requestId === loadRequest.current) setDataLoading(false);
     }
   }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      setUser(fbUser);
-      setAuthReady(true);
-      if (fbUser && fbUser.emailVerified) {
-        await loadWorkspaceData(fbUser);
-        setRoute((curr) =>
-          curr === 'landing' || curr === 'auth' ? 'dashboard' : curr
-        );
-      } else if (!fbUser) {
+      const nextUid = fbUser?.uid ?? null;
+      const changedUser = previousUid.current !== nextUid;
+      previousUid.current = nextUid;
+      if (changedUser) {
+        loadRequest.current++;
         setProfile(null);
         setReports([]);
         setJobMatches([]);
@@ -212,6 +215,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setActiveReport(null);
         setActiveResumeText('');
         setActiveJobMatch(null);
+        setDataError(null);
+      }
+      setUser(fbUser);
+      setAuthReady(true);
+      if (fbUser && fbUser.emailVerified) {
+        await loadWorkspaceData(fbUser);
+        setRoute((curr) =>
+          curr === 'landing' || curr === 'auth' ? 'dashboard' : curr
+        );
+      } else {
+        setProfile(null);
+        setReports([]);
+        setJobMatches([]);
+        setImprovements([]);
+        setDrafts([]);
+        setActiveReport(null);
+        setActiveResumeText('');
+        setActiveJobMatch(null);
+        setDataLoading(false);
+        setRoute(fbUser ? 'auth' : 'landing');
       }
     });
     return unsub;
@@ -222,9 +245,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setActiveReport(report);
       setActiveResumeText(rawTextOverride || reconstructTextFromReport(report));
       const matchingJob = jobMatches.find((jm) => jm.reportId === report.id) || null;
-      if (matchingJob) {
-        setActiveJobMatch(matchingJob);
-      }
+      setActiveJobMatch(matchingJob);
     },
     [jobMatches]
   );
@@ -256,18 +277,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const removeReportRecord = useCallback(
     async (reportId: string) => {
-      await deleteResumeReport(reportId);
+      if (!user) throw new Error('Please sign in to delete reports.');
+      await deleteResumeReport(user.uid, reportId);
       setReports((prev) => {
         const next = prev.filter((r) => r.id !== reportId);
         if (activeReport?.id === reportId) {
           const fallback = next[0] || null;
           setActiveReport(fallback);
           setActiveResumeText(fallback ? reconstructTextFromReport(fallback) : '');
+          setActiveJobMatch(fallback ? jobMatches.find((match) => match.reportId === fallback.id) || null : null);
         }
         return next;
       });
+      setJobMatches((prev) => prev.filter((match) => match.reportId !== reportId));
+      setImprovements((prev) => prev.filter((item) => item.reportId !== reportId));
     },
-    [activeReport?.id]
+    [activeReport?.id, jobMatches, user]
   );
 
   const createJobMatchRecord = useCallback(

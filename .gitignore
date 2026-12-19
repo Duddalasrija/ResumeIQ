@@ -6,3 +6,14 @@ coverage/
 *.log
 .env*
 !.env.example
+.firebase/
+.vite/
+tmp/
+temp/
+*.tmp
+*.pem
+*.p12
+*.key
+*serviceAccount*.json
+*service-account*.json
+*-firebase-adminsdk-*.json

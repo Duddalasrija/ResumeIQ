@@ -117,7 +117,7 @@ export const InterviewPrepView: React.FC = () => {
           )}
           <div>
             <h2 className="text-lg font-bold text-slate-950">
-              AI Interview Preparation &amp; Practice Coach
+              Local Interview Practice
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
               Grounded in <strong>{activeReport.fileName}</strong>. Optionally add a target job
@@ -254,7 +254,7 @@ export const InterviewPrepView: React.FC = () => {
                       ) : (
                         <>
                           <Send className="w-3.5 h-3.5" />
-                          Get AI Feedback
+                          Get Local Feedback
                         </>
                       )}
                     </button>

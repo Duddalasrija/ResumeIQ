@@ -154,7 +154,7 @@ export const ResumeUploadView: React.FC = () => {
 
   const handleRunAnalysis = async () => {
     if (!extractedText || extractedText.trim().length < 50) {
-      setError('Cannot run AI analysis on empty or unreadable resume text.');
+      setError('Cannot analyze empty or unreadable resume text.');
       return;
     }
     setError(null);
@@ -176,7 +176,7 @@ export const ResumeUploadView: React.FC = () => {
       setError(
         err instanceof Error
           ? err.message
-          : 'AI analysis could not be completed. Please retry.'
+          : 'Resume analysis could not be completed. Please retry.'
       );
     } finally {
       setAnalyzing(false);
@@ -190,8 +190,8 @@ export const ResumeUploadView: React.FC = () => {
           <div>
             <h2 className="text-xl font-bold text-slate-950">Upload Resume</h2>
             <p className="text-sm text-slate-600 mt-1">
-              Upload a PDF or DOCX resume (max 8 MB). Scanned PDFs are processed with OCR when
-              possible.
+              Upload a selectable-text PDF or DOCX resume (max 8 MB). Scanned image-only PDFs are
+              not supported yet.
             </p>
           </div>
           <button
@@ -236,7 +236,7 @@ export const ResumeUploadView: React.FC = () => {
             Drag and drop your PDF or DOCX resume here
           </p>
           <p className="text-xs text-slate-500 mt-1 mb-5">
-            Supports selectable PDFs, Word (.docx), and OCR recovery for scanned PDFs up to 8 MB
+            Supports selectable PDFs and Word (.docx) documents up to 8 MB
           </p>
 
           <button
@@ -330,7 +330,7 @@ export const ResumeUploadView: React.FC = () => {
                   Extracted Resume Text Preview
                 </label>
                 <span className="text-[11px] text-slate-400">
-                  Verify accuracy before running AI analysis
+                  Verify accuracy before running local analysis
                 </span>
               </div>
               <textarea
@@ -356,7 +356,7 @@ export const ResumeUploadView: React.FC = () => {
                   {analyzing ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Analyzing with AI...
+                      Analyzing resume locally...
                     </>
                   ) : (
                     'Analyze Resume & Check ATS'

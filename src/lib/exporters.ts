@@ -1,12 +1,13 @@
 import { jsPDF } from 'jspdf';
 import {
   Document,
+  ExternalHyperlink,
   HeadingLevel,
   Packer,
   Paragraph,
   TextRun,
 } from 'docx';
-import { saveAs } from 'file-saver';
+import saveAs from 'file-saver';
 import type {
   BuilderResumeData,
   JobMatchRecord,
@@ -14,10 +15,29 @@ import type {
   ResumeTemplateId,
 } from '../types/resume';
 
-export function downloadAnalysisPdfReport(
+// jsPDF's built-in Helvetica fonts use a limited character map. Normalize
+// common resume punctuation before passing text to those fonts.
+function pdfSafeText(value: string): string {
+  return value
+    .replace(/[•▪●]/g, '-')
+    .replace(/[–—]/g, '-')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/→/g, '->')
+    .replace(/·/g, '|')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, '?');
+}
+
+function webUrl(value: string): string {
+  return /^https?:\/\//i.test(value) ? value : `https://${value}`;
+}
+
+export function createAnalysisPdfReport(
   report: ResumeReportRecord,
   jobMatch?: JobMatchRecord | null
-): void {
+): Uint8Array {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -49,7 +69,7 @@ export function downloadAnalysisPdfReport(
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
     doc.setTextColor(...color);
-    const lines = doc.splitTextToSize(text, maxWidth - indent) as string[];
+    const lines = doc.splitTextToSize(pdfSafeText(text), maxWidth - indent) as string[];
     lines.forEach((line) => {
       ensureSpace(15);
       doc.text(line, margin + indent, y);
@@ -78,7 +98,7 @@ export function downloadAnalysisPdfReport(
   doc.setFontSize(10);
   doc.setTextColor(203, 213, 225);
   doc.text(
-    `Candidate: ${report.candidateName}   |   File: ${report.fileName}   |   Generated: ${new Date(report.createdAtMs).toLocaleDateString()}`,
+    pdfSafeText(`Candidate: ${report.candidateName}   |   File: ${report.fileName}   |   Generated: ${new Date(report.createdAtMs).toLocaleDateString()}`),
     margin,
     58
   );
@@ -97,9 +117,35 @@ export function downloadAnalysisPdfReport(
   if (payload.professionalSummary) {
     addBody(`Summary: ${payload.professionalSummary}`);
   }
+  const reportContact = [
+    payload.contactDetails.email,
+    payload.contactDetails.phone,
+    payload.contactDetails.location,
+    payload.contactDetails.linkedin,
+    payload.contactDetails.githubOrPortfolio,
+  ].filter(Boolean);
+  if (reportContact.length) addBody(`Contact: ${reportContact.join(' | ')}`);
   addBody(
     `Technical Skills (${payload.technicalSkills.length}): ${payload.technicalSkills.join(', ') || 'None detected'}`
   );
+
+  addHeading('Extracted Resume Content');
+  addBody('Work Experience');
+  addBulletList(payload.workExperience.map((item) => `${item.role}${item.company ? ` — ${item.company}` : ''}${item.duration ? ` (${item.duration})` : ''}${item.highlights.length ? `: ${item.highlights.join('; ')}` : ''}`));
+  addBody('Internships');
+  addBulletList(payload.internships.map((item) => `${item.role}${item.company ? ` — ${item.company}` : ''}${item.duration ? ` (${item.duration})` : ''}${item.highlights.length ? `: ${item.highlights.join('; ')}` : ''}`));
+  addBody('Projects');
+  addBulletList(payload.projects.map((item) => `${item.name}${item.technologies.length ? ` (${item.technologies.join(', ')})` : ''}${item.duration ? ` — ${item.duration}` : ''}${item.highlights.length ? `: ${item.highlights.join('; ')}` : ''}`));
+  addBody('Education');
+  addBulletList(payload.education.map((item) => `${item.degree}${item.field ? ` in ${item.field}` : ''}${item.institution ? ` — ${item.institution}` : ''}${item.duration ? ` (${item.duration})` : ''}${item.gpaOrGrade ? `; ${item.gpaOrGrade}` : ''}`));
+  addBody('Certifications');
+  addBulletList(payload.certifications);
+  addBody('Achievements');
+  addBulletList(payload.achievements);
+  if (payload.activities?.length) {
+    addBody('Activities');
+    addBulletList(payload.activities);
+  }
 
   // Score Breakdown
   addHeading('2. ATS Category Breakdown');
@@ -122,6 +168,10 @@ export function downloadAnalysisPdfReport(
 
   addHeading('5. Missing Information & ATS Issues');
   addBulletList([...payload.missingInformation, ...payload.atsEvaluation.issues]);
+  if (payload.activities?.length) {
+    addHeading('Resume Activities');
+    addBulletList(payload.activities);
+  }
 
   // Job Match Section (when available)
   if (jobMatch) {
@@ -147,14 +197,20 @@ export function downloadAnalysisPdfReport(
     ...payload.actionableSuggestions,
   ]);
 
-  const safeName = report.fileName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
-  doc.save(`ResumeIQ_Report_${safeName}.pdf`);
+  return new Uint8Array(doc.output('arraybuffer'));
 }
 
-export function downloadBuilderPdf(
+export function downloadAnalysisPdfReport(report: ResumeReportRecord, jobMatch?: JobMatchRecord | null): void {
+  const safeName = report.fileName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const bytes = createAnalysisPdfReport(report, jobMatch);
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  saveAs(new Blob([buffer], { type: 'application/pdf' }), `ResumeIQ_Report_${safeName}.pdf`);
+}
+
+export function createBuilderPdf(
   data: BuilderResumeData,
   templateId: ResumeTemplateId
-): void {
+): Uint8Array {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -195,7 +251,7 @@ export function downloadBuilderPdf(
     doc.setFontSize(opts?.size ?? 9.5);
     doc.setTextColor(...(opts?.color ?? [30, 41, 59]));
     const indent = opts?.indent ?? 0;
-    const lines = doc.splitTextToSize(text, maxWidth - indent) as string[];
+    const lines = doc.splitTextToSize(pdfSafeText(text), maxWidth - indent) as string[];
     lines.forEach((line) => {
       ensureSpace(14);
       doc.text(line, margin + indent, y);
@@ -207,18 +263,34 @@ export function downloadBuilderPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(20);
   doc.setTextColor(15, 23, 42);
-  doc.text(data.personalDetails.fullName || 'Your Name', margin, y);
+  doc.text(pdfSafeText(data.personalDetails.fullName || 'Your Name'), margin, y);
   y += 16;
 
   const contactParts = [
-    data.personalDetails.email,
-    data.personalDetails.phone,
-    data.personalDetails.location,
-    data.personalDetails.linkedin,
-    data.personalDetails.portfolio,
-  ].filter(Boolean);
+    { label: 'Email', text: data.personalDetails.email, url: data.personalDetails.email ? `mailto:${data.personalDetails.email}` : '' },
+    { label: 'Phone', text: data.personalDetails.phone, url: data.personalDetails.phone ? `tel:${data.personalDetails.phone.replace(/[^+\d]/g, '')}` : '' },
+    { label: 'Location', text: data.personalDetails.location, url: '' },
+    { label: 'LinkedIn', text: data.personalDetails.linkedin, url: data.personalDetails.linkedin ? webUrl(data.personalDetails.linkedin) : '' },
+    { label: 'Portfolio', text: data.personalDetails.portfolio, url: data.personalDetails.portfolio ? webUrl(data.personalDetails.portfolio) : '' },
+  ].filter((part) => part.text);
   if (contactParts.length) {
-    drawText(contactParts.join('  |  '), { size: 9, color: [71, 85, 105] });
+    const fontSize = 9;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(fontSize);
+    doc.setTextColor(71, 85, 105);
+    for (let i = 0; i < contactParts.length; i++) {
+      const part = contactParts[i];
+      const label = pdfSafeText(`${part.label}: ${part.text}`);
+      const lines = doc.splitTextToSize(label, maxWidth) as string[];
+      if (y + lines.length * 13 > pageHeight - 40) {
+        doc.addPage();
+        y = 44;
+      }
+      if (part.url && lines.length === 1) doc.textWithLink(label, margin, y, { url: part.url });
+      else lines.forEach((line) => { doc.text(line, margin, y); y += 13; });
+      if (part.url && lines.length === 1) y += 13;
+    }
+    y += 2;
   }
 
   if (data.careerObjective.trim()) {
@@ -303,16 +375,27 @@ export function downloadBuilderPdf(
     data.achievements.filter(Boolean).forEach((a) => drawText(`•  ${a}`, { indent: 8 }));
   }
 
+  if (data.activities?.length) {
+    drawSectionTitle('Activities');
+    data.activities.filter(Boolean).forEach((activity) => drawText(`•  ${activity}`, { indent: 8 }));
+  }
+
   if (data.languages.length) {
     drawSectionTitle('Languages');
     drawText(data.languages.filter(Boolean).join(', '));
   }
 
-  const fileSlug = (data.personalDetails.fullName || 'Resume').replace(/[^a-zA-Z0-9_-]/g, '_');
-  doc.save(`${fileSlug}_ResumeIQ.pdf`);
+  return new Uint8Array(doc.output('arraybuffer'));
 }
 
-export async function downloadBuilderDocx(data: BuilderResumeData): Promise<void> {
+export function downloadBuilderPdf(data: BuilderResumeData, templateId: ResumeTemplateId): void {
+  const fileSlug = (data.personalDetails.fullName || 'Resume').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const bytes = createBuilderPdf(data, templateId);
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  saveAs(new Blob([buffer], { type: 'application/pdf' }), `${fileSlug}_ResumeIQ.pdf`);
+}
+
+export async function createBuilderDocx(data: BuilderResumeData): Promise<Blob> {
   const children: Paragraph[] = [];
 
   children.push(
@@ -322,21 +405,22 @@ export async function downloadBuilderDocx(data: BuilderResumeData): Promise<void
     })
   );
 
-  const contacts = [
-    data.personalDetails.email,
-    data.personalDetails.phone,
-    data.personalDetails.location,
-    data.personalDetails.linkedin,
-    data.personalDetails.portfolio,
-  ].filter(Boolean);
+  const contactParts = [
+    { text: data.personalDetails.email, link: data.personalDetails.email ? `mailto:${data.personalDetails.email}` : '' },
+    { text: data.personalDetails.phone, link: data.personalDetails.phone ? `tel:${data.personalDetails.phone.replace(/[^+\d]/g, '')}` : '' },
+    { text: data.personalDetails.location, link: '' },
+    { text: data.personalDetails.linkedin, link: data.personalDetails.linkedin ? webUrl(data.personalDetails.linkedin) : '' },
+    { text: data.personalDetails.portfolio, link: data.personalDetails.portfolio ? webUrl(data.personalDetails.portfolio) : '' },
+  ].filter((part) => part.text);
 
-  if (contacts.length) {
-    children.push(
-      new Paragraph({
-        children: [new TextRun({ text: contacts.join(' | '), size: 20, color: '475569' })],
-        spacing: { after: 200 },
-      })
-    );
+  if (contactParts.length) {
+    const contactRuns: (TextRun | ExternalHyperlink)[] = [];
+    contactParts.forEach((part, idx) => {
+      if (idx) contactRuns.push(new TextRun({ text: ' | ', size: 20, color: '475569' }));
+      const run = new TextRun({ text: part.text, size: 20, color: part.link ? '2563EB' : '475569', ...(part.link ? { style: 'Hyperlink' } : {}) });
+      contactRuns.push(part.link ? new ExternalHyperlink({ link: part.link, children: [run] }) : run);
+    });
+    children.push(new Paragraph({ children: contactRuns, spacing: { after: 200 } }));
   }
 
   const addSec = (heading: string) => {
@@ -466,6 +550,13 @@ export async function downloadBuilderDocx(data: BuilderResumeData): Promise<void
     });
   }
 
+  if (data.activities?.length) {
+    addSec('ACTIVITIES');
+    data.activities.filter(Boolean).forEach((activity) => {
+      children.push(new Paragraph({ text: activity, bullet: { level: 0 } }));
+    });
+  }
+
   if (data.languages.length) {
     addSec('LANGUAGES');
     children.push(new Paragraph({ text: data.languages.filter(Boolean).join(', ') }));
@@ -474,7 +565,11 @@ export async function downloadBuilderDocx(data: BuilderResumeData): Promise<void
   const doc = new Document({
     sections: [{ children }],
   });
-  const blob = await Packer.toBlob(doc);
+  return Packer.toBlob(doc);
+}
+
+export async function downloadBuilderDocx(data: BuilderResumeData): Promise<void> {
+  const blob = await createBuilderDocx(data);
   const fileSlug = (data.personalDetails.fullName || 'Resume').replace(/[^a-zA-Z0-9_-]/g, '_');
   saveAs(blob, `${fileSlug}_ResumeIQ.docx`);
 }

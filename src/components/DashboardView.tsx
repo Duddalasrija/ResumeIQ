@@ -82,7 +82,7 @@ export const DashboardView: React.FC = () => {
           <p className="text-sm text-slate-600 mt-1">
             {totalAnalyzed > 0
               ? `You have ${totalAnalyzed} resume ${totalAnalyzed === 1 ? 'analysis' : 'analyses'} saved. Inspect your ATS readiness or compare against a job description.`
-              : 'Upload your first PDF or DOCX resume to unlock AI feedback, ATS scoring, and job matching.'}
+              : 'Upload your first PDF or DOCX resume to unlock local feedback, ATS scoring, and job matching.'}
           </p>
         </div>
 

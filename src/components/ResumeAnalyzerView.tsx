@@ -63,7 +63,7 @@ export const ResumeAnalyzerView: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
           <p className="text-xs font-medium text-indigo-600 mb-1">
-            Structured AI Analysis · {activeReport.fileName}
+            Local heuristic analysis · {activeReport.fileName}
           </p>
           <h2 className="text-2xl font-bold text-slate-950">
             {p.candidateName || 'Candidate Profile'}
@@ -373,7 +373,15 @@ export const ResumeAnalyzerView: React.FC = () => {
                 ))}
               </ul>
             ) : (
-              <p className="text-xs text-slate-500">None listed.</p>
+              <p className="text-xs text-slate-500">No certifications or achievements found.</p>
+            )}
+            {!!p.activities?.length && (
+              <div className="mt-4">
+                <h5 className="mb-2 text-xs font-semibold text-slate-500">Activities</h5>
+                <ul className="space-y-1 text-xs text-slate-700">
+                  {p.activities.map((item, idx) => <li key={idx}>• {item}</li>)}
+                </ul>
+              </div>
             )}
           </div>
         </div>

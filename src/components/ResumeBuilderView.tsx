@@ -46,6 +46,7 @@ const EMPTY_RESUME: BuilderResumeData = {
   workExperience: [],
   certifications: [],
   achievements: [],
+  activities: [],
   languages: [],
 };
 
@@ -66,13 +67,16 @@ export const ResumeBuilderView: React.FC = () => {
   const [softInput, setSoftInput] = useState('');
   const [certInput, setCertInput] = useState('');
   const [achInput, setAchInput] = useState('');
+  const [activityInput, setActivityInput] = useState('');
   const [langInput, setLangInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [exportingDocx, setExportingDocx] = useState(false);
+  const [builderError, setBuilderError] = useState<string | null>(null);
 
   const handlePrefillFromActive = () => {
     if (!activeReport) return;
+    setDraftId(undefined);
     const p = activeReport.analysisPayload;
     const next: BuilderResumeData = {
       personalDetails: {
@@ -94,6 +98,7 @@ export const ResumeBuilderView: React.FC = () => {
       workExperience: p.workExperience,
       certifications: p.certifications,
       achievements: p.achievements,
+      activities: p.activities || [],
       languages: [],
     };
     setData(next);
@@ -101,6 +106,8 @@ export const ResumeBuilderView: React.FC = () => {
     setSoftInput(p.softSkills.join(', '));
     setCertInput(p.certifications.join('\n'));
     setAchInput(p.achievements.join('\n'));
+    setActivityInput(p.activities?.join('\n') || '');
+    setLangInput('');
     setTitle(`${p.candidateName || 'Candidate'} — Resume`);
   };
 
@@ -115,7 +122,7 @@ export const ResumeBuilderView: React.FC = () => {
     }));
   };
 
-  const syncLineList = (raw: string, key: 'certifications' | 'achievements' | 'languages') => {
+  const syncLineList = (raw: string, key: 'certifications' | 'achievements' | 'activities' | 'languages') => {
     const items = raw
       .split('\n')
       .map((s) => s.trim())
@@ -126,6 +133,7 @@ export const ResumeBuilderView: React.FC = () => {
   const handleSaveDraft = async () => {
     setSaving(true);
     setSaveNotice(null);
+    setBuilderError(null);
     try {
       const saved = await saveDraftRecord({
         id: draftId,
@@ -136,6 +144,8 @@ export const ResumeBuilderView: React.FC = () => {
       setDraftId(saved.id);
       setSaveNotice('Draft saved to your workspace.');
       setTimeout(() => setSaveNotice(null), 2500);
+    } catch (err) {
+      setBuilderError(err instanceof Error ? err.message : 'Unable to save this draft. Please retry.');
     } finally {
       setSaving(false);
     }
@@ -152,15 +162,38 @@ export const ResumeBuilderView: React.FC = () => {
     setSoftInput(found.resumeData.skills.soft.join(', '));
     setCertInput(found.resumeData.certifications.join('\n'));
     setAchInput(found.resumeData.achievements.join('\n'));
+    setActivityInput(found.resumeData.activities?.join('\n') || '');
     setLangInput(found.resumeData.languages.join('\n'));
   };
 
   const handleDownloadDocx = async () => {
+    setBuilderError(null);
     setExportingDocx(true);
     try {
       await downloadBuilderDocx(data);
+    } catch (err) {
+      setBuilderError(err instanceof Error ? err.message : 'Unable to create the DOCX file. Please retry.');
     } finally {
       setExportingDocx(false);
+    }
+  };
+
+  const handleDownloadPdf = () => {
+    setBuilderError(null);
+    try {
+      downloadBuilderPdf(data, templateId);
+    } catch (err) {
+      setBuilderError(err instanceof Error ? err.message : 'Unable to create the PDF file. Please retry.');
+    }
+  };
+
+  const handleDeleteDraft = async (id: string) => {
+    setBuilderError(null);
+    try {
+      await removeDraftRecord(id);
+      if (draftId === id) setDraftId(undefined);
+    } catch (err) {
+      setBuilderError(err instanceof Error ? err.message : 'Unable to delete this draft. Please retry.');
     }
   };
 
@@ -227,6 +260,7 @@ export const ResumeBuilderView: React.FC = () => {
               {saveNotice}
             </span>
           )}
+          {builderError && <span role="alert" className="basis-full text-xs text-rose-700">{builderError}</span>}
           <button
             type="button"
             onClick={handleSaveDraft}
@@ -238,7 +272,7 @@ export const ResumeBuilderView: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => downloadBuilderPdf(data, templateId)}
+            onClick={handleDownloadPdf}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
@@ -296,7 +330,7 @@ export const ResumeBuilderView: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => removeDraftRecord(dr.id)}
+                      onClick={() => void handleDeleteDraft(dr.id)}
                     className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
                     aria-label="Delete draft"
                   >
@@ -773,6 +807,16 @@ export const ResumeBuilderView: React.FC = () => {
             />
             <textarea
               rows={2}
+              placeholder="Activities (one per line)"
+              value={activityInput}
+              onChange={(e) => {
+                setActivityInput(e.target.value);
+                syncLineList(e.target.value, 'activities');
+              }}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
+            />
+            <textarea
+              rows={2}
               placeholder="Languages (one per line, e.g. English — Fluent)"
               value={langInput}
               onChange={(e) => {
@@ -958,6 +1002,17 @@ export const ResumeBuilderView: React.FC = () => {
                   {data.achievements.map((a, i) => (
                     <li key={i}>• {a}</li>
                   ))}
+                </ul>
+              </div>
+            )}
+
+            {!!data.activities?.length && (
+              <div className="mb-4">
+                <h3 className={`text-xs font-bold uppercase tracking-wider border-b pb-1 mb-2 ${accentHex}`}>
+                  Activities
+                </h3>
+                <ul className="space-y-0.5 text-xs text-slate-700">
+                  {data.activities.map((item, i) => <li key={i}>• {item}</li>)}
                 </ul>
               </div>
             )}

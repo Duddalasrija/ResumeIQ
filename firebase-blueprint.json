@@ -19,7 +19,7 @@
     },
     "ResumeReport": {
       "title": "ResumeReport",
-      "description": "Stored AI resume analysis and ATS evaluation report owned by a single user.",
+      "description": "Stored local heuristic resume analysis and ATS evaluation report owned by a single user.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -52,7 +52,7 @@
     },
     "ResumeImprovement": {
       "title": "ResumeImprovement",
-      "description": "AI rewrite suggestion history for a resume section.",
+      "description": "Rule-based formatting suggestion history for a resume section.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -68,7 +68,7 @@
     },
     "ResumeDraft": {
       "title": "ResumeDraft",
-      "description": "User-created resume draft from the AI Resume Builder.",
+      "description": "User-created resume draft from the Resume Builder.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -96,7 +96,7 @@
     },
     "/improvements/{improvementId}": {
       "schema": { "$ref": "#/entities/ResumeImprovement" },
-      "description": "Saved AI resume improvement suggestions."
+      "description": "Saved local rule-based resume improvement suggestions."
     },
     "/resumeDrafts/{draftId}": {
       "schema": { "$ref": "#/entities/ResumeDraft" },

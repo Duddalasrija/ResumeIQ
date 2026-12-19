@@ -25,6 +25,7 @@ export const SettingsView: React.FC = () => {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [purging, setPurging] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (profile) {
@@ -39,6 +40,7 @@ export const SettingsView: React.FC = () => {
     e.preventDefault();
     setSaving(true);
     setSavedNotice(null);
+    setActionError(null);
     try {
       await saveProfileSettings({
         displayName,
@@ -48,6 +50,8 @@ export const SettingsView: React.FC = () => {
       });
       setSavedNotice('Profile and privacy settings updated.');
       setTimeout(() => setSavedNotice(null), 2500);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to save settings. Please retry.');
     } finally {
       setSaving(false);
     }
@@ -55,10 +59,13 @@ export const SettingsView: React.FC = () => {
 
   const handlePurge = async () => {
     setPurging(true);
+    setActionError(null);
     try {
       await purgeAllUserData();
       setConfirmPurge(false);
       setSavedNotice('All saved reports, matches, improvements, and drafts were deleted.');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to delete saved data. Please retry.');
     } finally {
       setPurging(false);
     }
@@ -138,6 +145,9 @@ export const SettingsView: React.FC = () => {
             </label>
           </div>
 
+          {actionError && (
+            <div role="alert" className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">{actionError}</div>
+          )}
           {savedNotice && (
             <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />

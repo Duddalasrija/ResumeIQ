@@ -111,7 +111,7 @@ export const LandingPage: React.FC = () => {
               <div className="mt-8 pt-6 border-t border-slate-200/80 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-500">
                 <span>PDF &amp; DOCX text extraction</span>
                 <span aria-hidden="true">·</span>
-                <span>Scanned PDF OCR support</span>
+                <span>Clear scanned PDF handling</span>
                 <span aria-hidden="true">·</span>
                 <span>Zero invented qualifications</span>
               </div>
@@ -189,9 +189,9 @@ export const LandingPage: React.FC = () => {
                 <FileSearch className="w-5 h-5 text-indigo-600 shrink-0" />
               </div>
               <p className="text-sm text-slate-600 leading-relaxed mb-5">
-                Extracts actual text from PDF and DOCX files—including OCR recovery for scanned
-                PDFs—and evaluates eight concrete dimensions: structure, grammar, tone, skills
-                presentation, experience bullets, projects, readability, and missing information.
+                Extracts selectable text from PDF and DOCX files, explains when a scanned PDF cannot
+                be read, and evaluates structure, skills, experience, projects, readability, and
+                missing information.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-700">
                 <div className="bg-white border border-slate-200 rounded-lg p-3">
@@ -255,8 +255,8 @@ export const LandingPage: React.FC = () => {
               </div>
               <p className="text-sm text-slate-600 leading-relaxed">
                 Prioritize missing skills with learning resources, explore fitting career paths, and
-                practice role-specific technical, HR, and project interview questions with AI
-                feedback.
+                practice resume-grounded technical, HR, and project questions with transparent
+                local feedback.
               </p>
             </div>
           </div>
@@ -327,7 +327,7 @@ export const LandingPage: React.FC = () => {
                   <div>
                     <h3 className="font-semibold text-slate-950">Refine, export, and prepare</h3>
                     <p className="text-sm text-slate-600 mt-1 leading-relaxed">
-                      Polish wording with AI suggestions, export a clean PDF or DOCX resume, and
+                      Review rule-based wording suggestions, export a clean PDF or DOCX resume, and
                       rehearse tailored interview answers with constructive scoring.
                     </p>
                   </div>
@@ -442,7 +442,7 @@ export const LandingPage: React.FC = () => {
               Resume<span className="text-indigo-600">IQ</span>
             </p>
             <p className="text-xs text-slate-500 mt-1">
-              AI-Powered Resume Analyzer &amp; Career Readiness Platform
+              Local-First Resume Analyzer &amp; Career Readiness Platform
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-6 text-sm text-slate-600">

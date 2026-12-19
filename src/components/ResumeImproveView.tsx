@@ -80,8 +80,8 @@ export const ResumeImproveView: React.FC = () => {
         <PenTool className="w-10 h-10 text-indigo-600 mx-auto mb-3" />
         <h2 className="text-lg font-bold text-slate-950">Upload a Resume to Improve Sections</h2>
         <p className="text-sm text-slate-600 mt-1 mb-6">
-          Analyze a resume first so we can ground every AI rewrite strictly in your real
-          background.
+          Analyze a resume first to prepare transparent, rule-based formatting suggestions from
+          your existing content.
         </p>
         <button
           type="button"
@@ -162,10 +162,10 @@ export const ResumeImproveView: React.FC = () => {
   return (
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-6">
-        <h2 className="text-lg font-bold text-slate-950">AI Resume Improvement</h2>
+        <h2 className="text-lg font-bold text-slate-950">Resume Section Suggestions</h2>
         <p className="text-xs text-slate-500 mt-1 mb-5">
-          Strengthen action verbs and clarity while strictly preserving your real achievements—zero
-          fabricated metrics.
+          Apply local formatting and capitalization suggestions. Your wording and facts stay close
+          to the text you provide; review the result before using it.
         </p>
 
         <form onSubmit={handleImprove} className="space-y-4">
@@ -234,7 +234,7 @@ export const ResumeImproveView: React.FC = () => {
             ) : (
               <>
                 <Sparkles className="w-4 h-4" />
-                Improve with AI
+                Apply Local Suggestions
               </>
             )}
           </button>
@@ -286,7 +286,7 @@ export const ResumeImproveView: React.FC = () => {
               </p>
             </div>
             <div className="p-4 rounded-xl bg-indigo-50/40 border border-indigo-200">
-              <p className="text-xs font-semibold text-indigo-700 mb-2">AI-Improved Content</p>
+              <p className="text-xs font-semibold text-indigo-700 mb-2">Rule-Based Suggested Content</p>
               <p className="text-sm text-slate-900 whitespace-pre-wrap leading-relaxed">
                 {improvedResult.improvedContent}
               </p>

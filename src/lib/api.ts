@@ -11,7 +11,7 @@ import type {
 export interface ParsedResumeResponse {
   text: string;
   pageCount: number;
-  extractionMethod: 'pdf-text' | 'pdf-ocr' | 'docx';
+  extractionMethod: 'pdf-text' | 'docx';
   wordCount: number;
   charCount: number;
 }
