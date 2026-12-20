@@ -146,6 +146,18 @@ export function createAnalysisPdfReport(
     addBody('Activities');
     addBulletList(payload.activities);
   }
+  if (payload.positionsOfResponsibility?.length) {
+    addBody('Positions of Responsibility');
+    addBulletList(payload.positionsOfResponsibility.map((item) => `${item.role}${item.company ? ` — ${item.company}` : ''}${item.duration ? ` (${item.duration})` : ''}${item.highlights.length ? `: ${item.highlights.join('; ')}` : ''}`));
+  }
+  if (payload.publications?.length) {
+    addBody('Publications & Presentations');
+    addBulletList(payload.publications);
+  }
+  if (payload.otherInformation?.length) {
+    addBody('Other Information');
+    addBulletList(payload.otherInformation);
+  }
 
   // Score Breakdown
   addHeading('2. ATS Category Breakdown');
@@ -157,6 +169,9 @@ export function createAnalysisPdfReport(
     doc.text(`${cat.category}: ${cat.score} / ${cat.maxScore}`, margin, y);
     y += 13;
     addBody(cat.explanation, 8);
+    if (cat.evidence?.length) addBody(`Evidence: ${cat.evidence.join('; ')}`, 8);
+    if (cat.missing?.length) addBody(`Not detected: ${cat.missing.join('; ')}`, 8);
+    if (cat.recommendation) addBody(`Next: ${cat.recommendation}`, 8);
   });
 
   // Strengths & Weaknesses
@@ -380,6 +395,19 @@ export function createBuilderPdf(
     data.activities.filter(Boolean).forEach((activity) => drawText(`•  ${activity}`, { indent: 8 }));
   }
 
+  if (data.positionsOfResponsibility?.length) {
+    drawSectionTitle('Positions of Responsibility');
+    data.positionsOfResponsibility.forEach((item) => {
+      drawText([item.role, item.company].filter(Boolean).join(' — ') + (item.duration ? ` (${item.duration})` : ''), { bold: true, size: 10 });
+      item.highlights.filter(Boolean).forEach((point) => drawText(`•  ${point}`, { indent: 8 }));
+    });
+  }
+
+  if (data.publications?.length) {
+    drawSectionTitle('Publications & Presentations');
+    data.publications.filter(Boolean).forEach((item) => drawText(`•  ${item}`, { indent: 8 }));
+  }
+
   if (data.languages.length) {
     drawSectionTitle('Languages');
     drawText(data.languages.filter(Boolean).join(', '));
@@ -555,6 +583,19 @@ export async function createBuilderDocx(data: BuilderResumeData): Promise<Blob> 
     data.activities.filter(Boolean).forEach((activity) => {
       children.push(new Paragraph({ text: activity, bullet: { level: 0 } }));
     });
+  }
+
+  if (data.positionsOfResponsibility?.length) {
+    addSec('POSITIONS OF RESPONSIBILITY');
+    data.positionsOfResponsibility.forEach((item) => {
+      children.push(new Paragraph({ children: [new TextRun({ text: [item.role, item.company].filter(Boolean).join(' — '), bold: true }), new TextRun({ text: item.duration ? ` (${item.duration})` : '', color: '64748B' })] }));
+      item.highlights.filter(Boolean).forEach((point) => children.push(new Paragraph({ text: point, bullet: { level: 0 } })));
+    });
+  }
+
+  if (data.publications?.length) {
+    addSec('PUBLICATIONS & PRESENTATIONS');
+    data.publications.filter(Boolean).forEach((item) => children.push(new Paragraph({ text: item, bullet: { level: 0 } })));
   }
 
   if (data.languages.length) {

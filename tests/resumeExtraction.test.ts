@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   analyzeResumeLocally,
+  analyzeSkillGapLocally,
   improveSectionLocally,
   matchJobLocally,
   prepareInterviewLocally,
+  recommendCareersLocally,
 } from '../src/lib/localAnalysis';
 
 test('keeps education and memberships out of projects and extracts project titles and details', () => {
@@ -78,6 +80,15 @@ Regional Design Award, 2022
   assert.equal(result.projects[0].name, 'Portfolio Dashboard');
   assert.deepEqual(result.certifications, ['First Aid Certificate']);
   assert.deepEqual(result.achievements, ['Regional Design Award, 2022']);
+});
+
+test('extracts positions of responsibility with leadership titles and keeps their descriptions', () => {
+  const result = analyzeResumeLocally(`Jordan Lee\nPOSITIONS OF RESPONSIBILITY\nPresident | Campus Computing Club | 2022-2023\n- Organized monthly coding workshops.\nTreasurer, Student Society, 2021-2022\n- Managed the club event budget.`);
+  assert.equal(result.positionsOfResponsibility?.length, 2);
+  assert.equal(result.positionsOfResponsibility?.[0].role, 'President');
+  assert.equal(result.positionsOfResponsibility?.[0].company, 'Campus Computing Club');
+  assert.deepEqual(result.positionsOfResponsibility?.[1].highlights, ['Managed the club event budget.']);
+  assert.deepEqual(result.projects, []);
 });
 
 test('extracts the attached resume structure: three education levels, two projects, credentials, and activities', () => {
@@ -244,4 +255,189 @@ test('preserves existing punctuation in rule-based section improvements', () => 
 test('does not treat education date ranges as phone numbers', () => {
   const result = analyzeResumeLocally(`Ada Example\nSUMMARY\nComputer science graduate with research and software development experience.\nEDUCATION\nExample University — B.S. — 2020-2024`);
   assert.equal(result.contactDetails.phone, '');
+});
+
+test('scores populated evidence, deduplicates repeated lines, and never rates an empty section strong', () => {
+  const base = `Morgan Example\nmorgan@example.com\nEDUCATION\nExample University — B.S. Computer Science — 2020-2024\nSKILLS\nPython, React\nPROJECTS\nTransit Planner\n- Built a route service using Python and React.`;
+  const once = analyzeResumeLocally(base);
+  const repeated = analyzeResumeLocally(`${base}\n- Built a route service using Python and React.`);
+  assert.equal(repeated.atsEvaluation.overallScore, once.atsEvaluation.overallScore);
+  assert.equal(repeated.projects.length, 1);
+  assert.equal(repeated.atsEvaluation.categories.reduce((sum, category) => sum + category.score, 0), repeated.atsEvaluation.overallScore);
+  assert.ok(repeated.atsEvaluation.categories.every((category) => category.score <= category.maxScore));
+  assert.ok(once.areaEvaluations.find((area) => area.area === 'Experience descriptions')?.status === 'Weak');
+
+  const noSummary = analyzeResumeLocally(base);
+  assert.match(noSummary.missingInformation.find((item) => /summary/i.test(item)) || '', /optional/i);
+  assert.ok(!noSummary.atsEvaluation.categories.find((category) => category.category === 'Content Completeness')?.explanation.includes('of 4 core'));
+});
+
+test('job matching separates evidence-backed, listed-only, and missing skills with preferred weighting', () => {
+  const resume = `SKILLS\nPython, React, Kubernetes\nPROJECTS\nTransit Planner\n- Built a web service using Python.`;
+  const jd = `Software Engineer\nRequired: Python, React\nPreferred: Kubernetes, AWS`;
+  const match = matchJobLocally(resume, jd);
+  assert.equal(match.skillComparison.find((item) => item.skill === 'Python')?.candidateStatus, 'Matched');
+  assert.equal(match.skillComparison.find((item) => item.skill === 'React')?.candidateStatus, 'Partial');
+  assert.equal(match.skillComparison.find((item) => item.skill === 'Kubernetes')?.requiredImportance, 'Preferred');
+  assert.equal(match.skillComparison.find((item) => item.skill === 'AWS')?.candidateStatus, 'Missing');
+  assert.ok(match.compatibilityScore < 100);
+  assert.ok(match.partialTechnicalSkills?.includes('React'));
+  assert.ok(match.keywordsFound.includes('Python'));
+});
+
+test('skill gaps preserve required and preferred groups and career suggestions require descriptive evidence', () => {
+  const resume = `SKILLS\nReact, TypeScript, Node.js`;
+  const jd = `Frontend Developer\nRequired: React, TypeScript\nPreferred: Kubernetes`;
+  const gaps = analyzeSkillGapLocally(resume, jd);
+  assert.deepEqual(gaps.requiredSkills, ['TypeScript', 'React']);
+  assert.deepEqual(gaps.missingRequiredSkills, []);
+  assert.deepEqual(gaps.preferredSkills, ['Kubernetes']);
+  assert.deepEqual(gaps.missingPreferredSkills, ['Kubernetes']);
+
+  const roles = recommendCareersLocally(resume).roles;
+  const frontend = roles.find((role) => role.jobTitle === 'Frontend Developer');
+  assert.equal(frontend?.fitLevel, 'Growing Fit');
+  assert.match(frontend?.whyItMatches || '', /without an example are not treated as demonstrated proficiency/i);
+  assert.deepEqual(frontend?.evidence, []);
+});
+
+test('skill-gap proficiency clues apply only to the requirement line that names the skill', () => {
+  const result = analyzeSkillGapLocally(
+    'SKILLS\nPython, React',
+    'Required: Python (basic familiarity)\nPreferred: React',
+  );
+  assert.deepEqual(result.skillsNeedingImprovement, ['Python']);
+  assert.deepEqual(result.preferredSkills, ['React']);
+});
+
+test('section improvement preserves claims and points out evidence gaps without generating resume facts', () => {
+  const result = improveSectionLocally('created a dashboard for staff', 'Project Description');
+  assert.equal(result.improvedContent, 'Created a dashboard for staff.');
+  assert.ok(result.keyChanges.some((change) => /result|outcome/i.test(change)));
+  assert.ok(result.keyChanges.some((change) => /no qualifications.*invented/i.test(change)));
+});
+
+test('realistic resume fixture extracts distinct sections, keeps undetailed projects, and ties ratings to evidence', () => {
+  const resume = `Riley Example
+riley@example.test | 555-010-2020
+CAREER PROFILE
+Software engineer focused on reliable services and accessible web tools.
+ACADEMIC HISTORY
+Example Institute — B.S. Computer Science — 2018-2022
+SKILLS
+Python, React, TypeScript, AWS, communication
+EXPERIENCE
+Software Engineer | Northwind Labs | 2022-Present
+- Built a Python reporting service used by 4 teams and reduced weekly processing time by 30%.
+Internship Experience
+Software Engineer Intern | Contoso | 2021-2022
+- Developed React components and added automated tests for 12 workflows.
+PROJECT PORTFOLIO
+Transit Insights (Python, React)
+- Designed a route dashboard, documented APIs, and improved report load time by 25%.
+Quiet Project (TypeScript)
+CERTIFICATIONS
+- AWS Certified Cloud Practitioner
+AWARDS / ACTIVITIES
+- Won the 2022 regional civic technology award after the team shipped a public transit prototype.
+- Participated in a regional coding competition.
+POSITIONS OF RESPONSIBILITY
+President | Campus Computing Club | 2020-2021
+- Organized 8 workshops attended by 120 students.
+PUBLICATIONS
+- Practical Transit Insights, Student Engineering Review, 2022
+`;
+  const result = analyzeResumeLocally(resume);
+  const repeated = analyzeResumeLocally(resume);
+
+  assert.equal(result.professionalSummary, 'Software engineer focused on reliable services and accessible web tools.');
+  assert.deepEqual(result.projects.map((item) => item.name), ['Transit Insights', 'Quiet Project']);
+  assert.deepEqual(result.projects[1].highlights, []);
+  assert.deepEqual(result.projects[0].technologies, ['Python', 'React']);
+  assert.equal(result.workExperience.length, 1);
+  assert.equal(result.workExperience[0].company, 'Northwind Labs');
+  assert.equal(result.internships.length, 1);
+  assert.equal(result.internships[0].company, 'Contoso');
+  assert.deepEqual(result.certifications, ['AWS Certified Cloud Practitioner']);
+  assert.deepEqual(result.achievements, ['Won the 2022 regional civic technology award after the team shipped a public transit prototype.']);
+  assert.deepEqual(result.activities, ['Participated in a regional coding competition.']);
+  assert.equal(result.positionsOfResponsibility?.[0].role, 'President');
+  assert.deepEqual(result.publications, ['Practical Transit Insights, Student Engineering Review, 2022']);
+  assert.equal(result.atsEvaluation.overallScore, repeated.atsEvaluation.overallScore);
+  assert.equal(result.atsEvaluation.categories.reduce((sum, item) => sum + item.score, 0), result.atsEvaluation.overallScore);
+  assert.ok(result.areaEvaluations.filter((item) => item.status === 'Strong').every((item) => item.evidence?.length));
+  assert.notEqual(result.areaEvaluations.find((item) => item.area === 'Information detection')?.status, 'Strong');
+  assert.ok(result.areaEvaluations.find((item) => item.area === 'Project descriptions')?.findings.includes('1 of 2'));
+});
+
+test('missing an optional summary is fair, while required missing details are never rated Strong', () => {
+  const resume = `Sam Example
+EDUCATION
+Example University — B.S. Computer Science — 2020-2024
+SKILLS
+Python, React
+PROJECTS
+Campus Planner
+- Built a planner using Python and React.`;
+  const result = analyzeResumeLocally(resume);
+  const info = result.areaEvaluations.find((item) => item.area === 'Information detection');
+  assert.ok(result.missingInformation.some((item) => /summary.*optional/i.test(item)));
+  assert.notEqual(info?.status, 'Strong');
+  assert.match(info?.findings || '', /required details or sections/);
+});
+
+test('job matches ignore unrelated overlap and distinguish strong, partial and missing requirements across descriptions', () => {
+  const resume = `SUMMARY
+A candidate with Java experience.
+SKILLS
+React, Python
+EDUCATION
+Python and React coursework at Example University.
+PROJECTS
+Transit Planner
+- Built a Python service that reduced processing time by 20%.`;
+  const relevant = matchJobLocally(resume, `Backend Engineer
+Required: Python, Kubernetes
+Preferred: React`);
+  const unrelated = matchJobLocally(resume, `Satellite Cartographer
+Required: Fortran, Orbital Mechanics, Satellite Navigation
+Preferred: Kubernetes`);
+  assert.equal(relevant.skillComparison.find((item) => item.skill === 'Python')?.candidateStatus, 'Matched');
+  assert.equal(relevant.skillComparison.find((item) => item.skill === 'React')?.candidateStatus, 'Partial');
+  assert.equal(relevant.skillComparison.find((item) => item.skill === 'Kubernetes')?.candidateStatus, 'Missing');
+  assert.equal(unrelated.compatibilityScore, 0);
+  assert.deepEqual(unrelated.matchingTechnicalSkills, []);
+  assert.ok(relevant.compatibilityScore > unrelated.compatibilityScore);
+});
+
+test('optional summary does not lower structural categories, and a brief concrete bullet is not labelled Weak', () => {
+  const core = `Avery Example
+avery@example.test | 555-010-8989
+EDUCATION
+Example University — B.S. Computer Science — 2020-2024
+SKILLS
+Python, React
+EXPERIENCE
+Software Developer | Northwind | 2022-2024
+- Built a Python service.`;
+  const withoutSummary = analyzeResumeLocally(core);
+  const withSummary = analyzeResumeLocally(core.replace('EDUCATION', 'SUMMARY\nEarly career developer interested in dependable software.\nEDUCATION'));
+  for (const categoryName of ['Resume Structure', 'Standard Section Headings', 'Content Completeness']) {
+    assert.equal(
+      withSummary.atsEvaluation.categories.find((item) => item.category === categoryName)?.score,
+      withoutSummary.atsEvaluation.categories.find((item) => item.category === categoryName)?.score,
+    );
+  }
+  const evidence = withoutSummary.areaEvaluations.find((item) => item.area === 'Evidence-based writing');
+  assert.equal(evidence?.status, 'Average');
+  assert.notEqual(evidence?.status, 'Weak');
+});
+
+test('a complete evidence-rich resume scores above a short incomplete resume on the same rubric', () => {
+  const brief = `Taylor Example\ntaylor@example.test\nSKILLS\nPython\nPROJECTS\nDemo\n- Built a demo.`;
+  const detailed = `Taylor Example\ntaylor@example.test | 555-010-2424\nSUMMARY\nSoftware engineer with experience building Python tools for operational reporting.\nEDUCATION\nExample University — B.S. Computer Science — 2020-2024\nSKILLS\nPython, React, SQL\nEXPERIENCE\nSoftware Engineer | Northwind Labs | 2022-Present\n- Built Python reporting tools used by four teams and reduced weekly processing time by 30%.\nPROJECTS\nTransit Insights (Python, React)\n- Designed a dashboard, tested route workflows, and improved load time by 25%.\nCERTIFICATIONS\n- Python Application Development Certificate`;
+  const briefResult = analyzeResumeLocally(brief);
+  const detailedResult = analyzeResumeLocally(detailed);
+  assert.ok(detailedResult.atsEvaluation.overallScore > briefResult.atsEvaluation.overallScore);
+  assert.equal(detailedResult.atsEvaluation.overallScore, analyzeResumeLocally(detailed).atsEvaluation.overallScore);
 });

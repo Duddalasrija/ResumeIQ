@@ -145,7 +145,7 @@ export const LandingPage: React.FC = () => {
             <div className="bg-white border border-slate-200 rounded-xl p-5">
               <p className="text-2xl font-bold text-slate-950 font-mono tabular-nums">8 Areas</p>
               <p className="text-sm text-slate-600 mt-1">
-                Structure, grammar, skills, experience &amp; formatting audit
+                Structure, readability, skills, experience &amp; formatting checks
               </p>
             </div>
             <div className="bg-white border border-slate-200 rounded-xl p-5">
@@ -223,13 +223,13 @@ export const LandingPage: React.FC = () => {
             <div className="bg-[#F8F9FC] border border-slate-200 rounded-xl p-7">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-slate-950">
-                  03. Truthful Section Rewriter
+                  03. Rule-Based Section Improvement
                 </h3>
                 <TrendingUp className="w-5 h-5 text-indigo-600 shrink-0" />
               </div>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Refine summaries, work bullets, internships, and project descriptions using stronger
-                action verbs while preserving every factual detail without fabricating metrics.
+                Apply rule-based cleanup to spacing, bullets, capitalization, and punctuation, with
+                evidence-focused prompts. No generative rewrite or metrics are invented.
               </p>
             </div>
 

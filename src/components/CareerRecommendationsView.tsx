@@ -114,7 +114,7 @@ export const CareerRecommendationsView: React.FC = () => {
 
                 <div>
                   <p className="text-xs font-semibold text-emerald-700 mb-1">
-                    Relevant Skills You Have
+                    Relevant Skill Terms Detected
                   </p>
                   <p className="text-xs text-slate-700 leading-relaxed">
                     {role.relevantSkills.join(' · ') || 'None specified'}

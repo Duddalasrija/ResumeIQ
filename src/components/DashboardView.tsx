@@ -337,7 +337,7 @@ export const DashboardView: React.FC = () => {
           {detectedSkills.length > 0 ? (
             <>
               <p className="text-xs text-slate-600 mb-3">
-                Top technical skills verified in your active resume:
+                Top technical skill phrases detected in your active resume:
               </p>
               <p className="text-sm text-slate-800 leading-relaxed mb-5">
                 {detectedSkills.join(' · ')}

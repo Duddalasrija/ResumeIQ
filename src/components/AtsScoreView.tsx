@@ -84,10 +84,10 @@ export const AtsScoreView: React.FC = () => {
           </p>
           <p className="text-xs text-slate-500 mt-1">
             {ats.overallScore >= 80
-              ? 'Strong ATS structure and readability'
+              ? 'Higher range on this local text heuristic'
               : ats.overallScore >= 60
-                ? 'Solid baseline with clear optimization areas'
-                : 'Needs structural or keyword improvements'}
+                ? 'Mid-range heuristic result; review category evidence'
+                : 'Lower range on this local text heuristic'}
           </p>
         </div>
 
@@ -152,6 +152,9 @@ export const AtsScoreView: React.FC = () => {
                   />
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">{cat.explanation}</p>
+                {!!cat.evidence?.length && <p className="mt-2 text-xs text-slate-500"><strong>Evidence:</strong> {cat.evidence.join(' · ')}</p>}
+                {!!cat.missing?.length && <p className="mt-1 text-xs text-amber-700"><strong>Not detected:</strong> {cat.missing.join(' · ')}</p>}
+                {cat.recommendation && <p className="mt-1 text-xs font-medium text-indigo-700"><strong>Next:</strong> {cat.recommendation}</p>}
               </div>
             );
           })}
@@ -181,7 +184,7 @@ export const AtsScoreView: React.FC = () => {
             {ats.issues.length > 0 ? (
               ats.issues.map((issue, i) => <li key={i}>• {issue}</li>)
             ) : (
-              <li>No major ATS blockers detected.</li>
+              <li>No issues were flagged by these limited text checks; this does not guarantee ATS compatibility.</li>
             )}
           </ul>
         </div>

@@ -47,6 +47,8 @@ const EMPTY_RESUME: BuilderResumeData = {
   certifications: [],
   achievements: [],
   activities: [],
+  positionsOfResponsibility: [],
+  publications: [],
   languages: [],
 };
 
@@ -68,6 +70,8 @@ export const ResumeBuilderView: React.FC = () => {
   const [certInput, setCertInput] = useState('');
   const [achInput, setAchInput] = useState('');
   const [activityInput, setActivityInput] = useState('');
+  const [positionsInput, setPositionsInput] = useState('');
+  const [publicationInput, setPublicationInput] = useState('');
   const [langInput, setLangInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
@@ -99,6 +103,8 @@ export const ResumeBuilderView: React.FC = () => {
       certifications: p.certifications,
       achievements: p.achievements,
       activities: p.activities || [],
+      positionsOfResponsibility: p.positionsOfResponsibility || [],
+      publications: p.publications || [],
       languages: [],
     };
     setData(next);
@@ -107,6 +113,8 @@ export const ResumeBuilderView: React.FC = () => {
     setCertInput(p.certifications.join('\n'));
     setAchInput(p.achievements.join('\n'));
     setActivityInput(p.activities?.join('\n') || '');
+    setPositionsInput((p.positionsOfResponsibility || []).map((item) => [item.role, item.company, item.duration, item.highlights.join('; ')].join(' | ')).join('\n'));
+    setPublicationInput((p.publications || []).join('\n'));
     setLangInput('');
     setTitle(`${p.candidateName || 'Candidate'} — Resume`);
   };
@@ -128,6 +136,14 @@ export const ResumeBuilderView: React.FC = () => {
       .map((s) => s.trim())
       .filter(Boolean);
     setData((prev) => ({ ...prev, [key]: items }));
+  };
+
+  const syncPositions = (raw: string) => {
+    const positions = raw.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
+      const [role = '', company = '', duration = '', ...description] = line.split('|').map((part) => part.trim());
+      return { role, company, duration, location: '', highlights: description.join(' | ').split(';').map((part) => part.trim()).filter(Boolean) };
+    });
+    setData((prev) => ({ ...prev, positionsOfResponsibility: positions }));
   };
 
   const handleSaveDraft = async () => {
@@ -163,6 +179,8 @@ export const ResumeBuilderView: React.FC = () => {
     setCertInput(found.resumeData.certifications.join('\n'));
     setAchInput(found.resumeData.achievements.join('\n'));
     setActivityInput(found.resumeData.activities?.join('\n') || '');
+    setPositionsInput((found.resumeData.positionsOfResponsibility || []).map((item) => [item.role, item.company, item.duration, item.highlights.join('; ')].join(' | ')).join('\n'));
+    setPublicationInput((found.resumeData.publications || []).join('\n'));
     setLangInput(found.resumeData.languages.join('\n'));
   };
 
@@ -780,10 +798,10 @@ export const ResumeBuilderView: React.FC = () => {
             ))}
           </div>
 
-          {/* Certifications, Achievements, Languages */}
+          {/* Certifications, Achievements, Leadership, Publications, Languages */}
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
             <h3 className="text-sm font-bold text-slate-950">
-              Certifications, Achievements &amp; Languages
+              Certifications, Achievements &amp; Additional Experience
             </h3>
             <textarea
               rows={2}
@@ -812,6 +830,23 @@ export const ResumeBuilderView: React.FC = () => {
               onChange={(e) => {
                 setActivityInput(e.target.value);
                 syncLineList(e.target.value, 'activities');
+              }}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
+            />
+            <textarea
+              rows={3}
+              placeholder="Positions of responsibility (one per line: role | organization | dates | description; separate multiple description points with semicolons)"
+              value={positionsInput}
+              onChange={(e) => { setPositionsInput(e.target.value); syncPositions(e.target.value); }}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
+            />
+            <textarea
+              rows={2}
+              placeholder="Publications or presentations (one per line)"
+              value={publicationInput}
+              onChange={(e) => {
+                setPublicationInput(e.target.value);
+                setData((prev) => ({ ...prev, publications: e.target.value.split('\n').map((item) => item.trim()).filter(Boolean) }));
               }}
               className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
             />
@@ -1014,6 +1049,20 @@ export const ResumeBuilderView: React.FC = () => {
                 <ul className="space-y-0.5 text-xs text-slate-700">
                   {data.activities.map((item, i) => <li key={i}>• {item}</li>)}
                 </ul>
+              </div>
+            )}
+
+            {!!data.positionsOfResponsibility?.length && (
+              <div className="mb-4">
+                <h3 className={`text-xs font-bold uppercase tracking-wider border-b pb-1 mb-2 ${accentHex}`}>Positions of Responsibility</h3>
+                {data.positionsOfResponsibility.map((position, i) => <div key={i} className="mb-2 text-xs text-slate-700"><p className="font-semibold">{position.role}{position.company ? ` — ${position.company}` : ''}{position.duration ? ` · ${position.duration}` : ''}</p>{position.highlights.map((point, pi) => <p key={pi}>• {point}</p>)}</div>)}
+              </div>
+            )}
+
+            {!!data.publications?.length && (
+              <div className="mb-4">
+                <h3 className={`text-xs font-bold uppercase tracking-wider border-b pb-1 mb-2 ${accentHex}`}>Publications &amp; Presentations</h3>
+                <ul className="space-y-0.5 text-xs text-slate-700">{data.publications.map((item, i) => <li key={i}>• {item}</li>)}</ul>
               </div>
             )}
 

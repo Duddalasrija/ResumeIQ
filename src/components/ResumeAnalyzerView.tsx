@@ -172,15 +172,19 @@ export const ResumeAnalyzerView: React.FC = () => {
                     className={`text-xs font-mono font-semibold tabular-nums ${
                       ev.status === 'Strong'
                         ? 'text-emerald-700'
-                        : ev.status === 'Needs Polish'
-                          ? 'text-amber-700'
-                          : 'text-rose-700'
+                        : ev.status === 'Good'
+                          ? 'text-green-700'
+                          : ev.status === 'Average' || ev.status === 'Needs Improvement' || ev.status === 'Needs Polish'
+                            ? 'text-amber-700'
+                            : 'text-rose-700'
                     }`}
                   >
                     {ev.score}/100 · {ev.status}
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">{ev.findings}</p>
+                {!!ev.evidence?.length && <p className="mt-1 text-xs text-slate-500">Evidence: {ev.evidence.join(' · ')}</p>}
+                {ev.recommendation && <p className="mt-1 text-xs font-medium text-indigo-700">Next: {ev.recommendation}</p>}
               </div>
             ))}
           </div>
@@ -218,7 +222,7 @@ export const ResumeAnalyzerView: React.FC = () => {
           {p.missingInformation.length > 0 && (
             <div className="mt-4 pt-4 border-t border-slate-100">
               <p className="text-xs font-semibold text-slate-800 mb-2">
-                Missing or Incomplete Information
+                Not Detected in Extracted Text
               </p>
               <ul className="space-y-1.5 text-xs text-slate-600">
                 {p.missingInformation.map((m, i) => (
@@ -281,6 +285,26 @@ export const ResumeAnalyzerView: React.FC = () => {
             </p>
           </div>
         </div>
+
+        {!!p.positionsOfResponsibility?.length && (
+          <div>
+            <h4 className="text-xs font-semibold text-slate-500 mb-2">Positions of Responsibility</h4>
+            <ul className="space-y-1 text-xs text-slate-700">{p.positionsOfResponsibility.map((item, i) => <li key={i}>• {item.role}{item.company ? ` · ${item.company}` : ''}{item.duration ? ` · ${item.duration}` : ''}{item.highlights.length ? ` — ${item.highlights.join(' ')}` : ''}</li>)}</ul>
+          </div>
+        )}
+        {!!p.publications?.length && (
+          <div>
+            <h4 className="text-xs font-semibold text-slate-500 mb-2">Publications &amp; Presentations</h4>
+            <ul className="space-y-1 text-xs text-slate-700">{p.publications.map((item, i) => <li key={i}>• {item}</li>)}</ul>
+          </div>
+        )}
+        {!!p.otherInformation?.length && (
+          <div>
+            <h4 className="text-xs font-semibold text-slate-500 mb-2">Other Information</h4>
+            <ul className="space-y-1 text-xs text-slate-700">{p.otherInformation.map((item, i) => <li key={i}>• {item}</li>)}</ul>
+          </div>
+        )}
+        {!!p.analysisNotes?.length && <p className="text-xs text-slate-500 border-t pt-3">{p.analysisNotes.join(' ')}</p>}
 
         {(p.workExperience.length > 0 || p.internships.length > 0) && (
           <div className="space-y-4">

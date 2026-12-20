@@ -64,7 +64,7 @@ export const SkillGapView: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-xl p-6">
         <h2 className="text-lg font-bold text-slate-950">Skill Gap Analysis</h2>
         <p className="text-xs text-slate-500 mt-1 mb-4">
-          Compare your verified resume skills ({activeReport.fileName}) against a job description
+          Compare skill terms detected in your resume ({activeReport.fileName}) against a job description
           to prioritize learning steps.
         </p>
 
@@ -131,7 +131,7 @@ export const SkillGapView: React.FC = () => {
 
             <div className="bg-white border border-slate-200 rounded-xl p-6">
               <h3 className="text-sm font-semibold text-rose-700 mb-3">
-                Missing Skills ({result.missingSkills.length})
+                Missing Requirements ({result.missingSkills.length})
               </h3>
               <ul className="space-y-1.5 text-sm text-slate-700">
                 {result.missingSkills.length > 0 ? (
@@ -140,6 +140,15 @@ export const SkillGapView: React.FC = () => {
                   <li className="text-slate-500">All listed requirements appear covered.</li>
                 )}
               </ul>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-6">
+            <h3 className="text-sm font-semibold text-slate-900 mb-3">Requirement Priority</h3>
+            <p className="text-xs text-slate-500 mb-3">Priority is inferred from phrases such as “required” and “preferred”; unmarked technical requirements are treated as required. A phrase match does not prove proficiency.</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+              <div><p className="font-semibold text-slate-800">Required · missing ({result.missingRequiredSkills?.length ?? 0})</p><p className="text-slate-600">{result.missingRequiredSkills?.join(' · ') || 'None detected'}</p></div>
+              <div><p className="font-semibold text-slate-800">Preferred · missing ({result.missingPreferredSkills?.length ?? 0})</p><p className="text-slate-600">{result.missingPreferredSkills?.join(' · ') || 'None detected'}</p></div>
             </div>
           </div>
 

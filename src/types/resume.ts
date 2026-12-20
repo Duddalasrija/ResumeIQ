@@ -52,8 +52,10 @@ export interface ProjectItem {
 export interface AreaEvaluation {
   area: string;
   score: number;
-  status: 'Strong' | 'Needs Polish' | 'Critical Gap';
+  status: 'Strong' | 'Good' | 'Average' | 'Weak' | 'Needs Improvement' | 'Needs Polish' | 'Critical Gap';
   findings: string;
+  evidence?: string[];
+  recommendation?: string;
 }
 
 export interface AtsCategoryScore {
@@ -61,6 +63,9 @@ export interface AtsCategoryScore {
   score: number;
   maxScore: number;
   explanation: string;
+  evidence?: string[];
+  missing?: string[];
+  recommendation?: string;
 }
 
 export interface AtsEvaluation {
@@ -91,6 +96,10 @@ export interface ResumeAnalysisPayload {
   certifications: string[];
   achievements: string[];
   activities?: string[];
+  positionsOfResponsibility?: ExperienceItem[];
+  publications?: string[];
+  otherInformation?: string[];
+  analysisNotes?: string[];
   areaEvaluations: AreaEvaluation[];
   strengths: string[];
   weaknesses: string[];
@@ -136,6 +145,10 @@ export interface JobMatchPayload {
   keywordsMissing: string[];
   alignmentSuggestions: string[];
   skillComparison: SkillComparisonItem[];
+  requiredTechnicalSkills?: string[];
+  preferredTechnicalSkills?: string[];
+  partialTechnicalSkills?: string[];
+  partialSoftSkills?: string[];
 }
 
 export interface JobMatchRecord {
@@ -186,6 +199,10 @@ export interface SkillGapPayload {
   skillsNeedingImprovement: string[];
   learningPriorities: LearningPriorityItem[];
   recommendedResources: LearningResourceItem[];
+  requiredSkills?: string[];
+  preferredSkills?: string[];
+  missingRequiredSkills?: string[];
+  missingPreferredSkills?: string[];
 }
 
 export interface InterviewQuestionItem {
@@ -217,6 +234,7 @@ export interface CareerRoleItem {
   relevantSkills: string[];
   skillsToDevelop: string[];
   suggestedNextSteps: string[];
+  evidence?: string[];
 }
 
 export interface CareerRecommendationsPayload {
@@ -245,6 +263,8 @@ export interface BuilderResumeData {
   certifications: string[];
   achievements: string[];
   activities?: string[];
+  positionsOfResponsibility?: ExperienceItem[];
+  publications?: string[];
   languages: string[];
 }
 

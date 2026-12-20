@@ -1,4 +1,6 @@
 import type {
+  AreaEvaluation,
+  AtsCategoryScore,
   CareerRecommendationsPayload,
   ImprovementSuggestionResult,
   InterviewFeedbackPayload,
@@ -58,29 +60,40 @@ function sentences(text: string): string[] {
   return text.split(/[.!?]+\s+/).map((s) => s.trim()).filter(Boolean);
 }
 function titleFrom(text: string): string {
-  const line = text.split(/\r?\n/).map((s) => s.trim()).find((s) => s.length > 3 && s.length < 100 && !/@|https?:\/\//i.test(s));
+  const line = text.split(/\r?\n/).map((s) => s.trim()).slice(0, 8).find((s) => {
+    return s.length > 2 && s.length < 80 && !/@|https?:\/\//i.test(s) &&
+      !/^\+?[\d\s().-]{7,}$/.test(s) && !headingForLine(s) &&
+      !/^(resume|curriculum vitae|professional profile)$/i.test(s);
+  });
   return line || 'Resume';
 }
-function status(score: number): 'Strong' | 'Needs Polish' | 'Critical Gap' {
-  return score >= 75 ? 'Strong' : score >= 45 ? 'Needs Polish' : 'Critical Gap';
+function status(score: number, hasEvidence: boolean): 'Strong' | 'Good' | 'Average' | 'Weak' | 'Needs Improvement' {
+  if (!hasEvidence) return 'Weak';
+  return score >= 85 ? 'Strong' : score >= 70 ? 'Good' : score >= 50 ? 'Average' : score >= 30 ? 'Needs Improvement' : 'Weak';
 }
 function safeScore(value: number): number { return Math.max(0, Math.min(100, Math.round(value))); }
-function sectionPresent(text: string, key: string): boolean { return SECTION_PATTERNS[key].test(text); }
-type ResumeSection = 'summary' | 'experience' | 'internships' | 'education' | 'skills' | 'projects' | 'certifications' | 'achievements' | 'activities' | 'combinedAwards' | 'combinedActivities' | 'other';
+function sectionPresent(text: string, key: string): boolean {
+  const section = SECTION_HEADINGS[normalizedHeading(key)];
+  return section ? extractSections(text)[section].some((line) => cleanResumeLine(line).length > 0) : false;
+}
+type ResumeSection = 'summary' | 'experience' | 'internships' | 'education' | 'skills' | 'projects' | 'certifications' | 'achievements' | 'activities' | 'positions' | 'publications' | 'combinedAwards' | 'combinedActivities' | 'other';
 type ResumeSections = Record<ResumeSection, string[]>;
 
 const SECTION_HEADINGS: Record<string, ResumeSection> = {
-  summary: 'summary', 'professional summary': 'summary', profile: 'summary', objective: 'summary', 'career objective': 'summary',
+  summary: 'summary', 'professional summary': 'summary', 'profile summary': 'summary', 'career profile': 'summary', profile: 'summary', objective: 'summary', 'career objective': 'summary',
   experience: 'experience', 'work experience': 'experience', 'professional experience': 'experience', 'employment history': 'experience', 'career history': 'experience',
-  internships: 'internships', internship: 'internships', 'internship experience': 'internships', 'internship history': 'internships',
-  education: 'education', 'academic background': 'education', 'education and training': 'education', qualifications: 'education',
-  skills: 'skills', 'technical skills': 'skills', 'core competencies': 'skills', technologies: 'skills',
-  projects: 'projects', 'selected projects': 'projects', 'personal projects': 'projects', 'academic projects': 'projects', 'research projects': 'projects', 'project experience': 'projects',
+  internships: 'internships', internship: 'internships', 'internship experience': 'internships', 'internship history': 'internships', 'industrial training': 'internships',
+  education: 'education', 'academic background': 'education', 'academic history': 'education', 'academic qualifications': 'education', 'educational background': 'education', 'education and training': 'education', qualifications: 'education',
+  skills: 'skills', 'technical skills': 'skills', 'core competencies': 'skills', technologies: 'skills', 'key skills': 'skills', 'areas of expertise': 'skills', 'technical expertise': 'skills',
+  projects: 'projects', 'selected projects': 'projects', 'personal projects': 'projects', 'academic projects': 'projects', 'research projects': 'projects', 'project experience': 'projects', 'project portfolio': 'projects', 'projects and portfolio': 'projects',
   certification: 'certifications', certifications: 'certifications', certificates: 'certifications', license: 'certifications', licenses: 'certifications', licensure: 'certifications', 'certifications and training': 'certifications', 'licenses and certificates': 'certifications', 'certificates and licenses': 'certifications',
   achievement: 'achievements', achievements: 'achievements', award: 'achievements', awards: 'achievements', honor: 'achievements', honors: 'achievements', honour: 'achievements', honours: 'achievements', accomplishments: 'achievements',
   'certifications and achievements': 'combinedAwards', 'certificates and awards': 'combinedAwards', 'awards and certifications': 'combinedAwards', 'certifications and awards': 'combinedAwards', 'honors and awards': 'achievements', 'honours and awards': 'achievements',
-  'achievements and activities': 'combinedActivities', 'achievements activities': 'combinedActivities', 'activities and achievements': 'combinedActivities', 'achievements and extracurricular activities': 'combinedActivities',
-  languages: 'other', interests: 'other', 'volunteer experience': 'other', volunteering: 'other', leadership: 'other', 'leadership and activities': 'other', 'extracurricular activities': 'other', 'activities and societies': 'other', memberships: 'other', publications: 'other', references: 'other',
+  'achievements and activities': 'combinedActivities', 'achievements activities': 'combinedActivities', 'activities and achievements': 'combinedActivities', 'achievements and extracurricular activities': 'combinedActivities', 'awards and activities': 'combinedActivities', 'awards activities': 'combinedActivities', 'extracurricular achievements and activities': 'combinedActivities',
+  activities: 'activities', 'extracurricular activities': 'activities', 'activities and societies': 'activities', volunteering: 'activities', 'volunteer experience': 'activities', memberships: 'activities', 'professional memberships': 'activities', 'community involvement': 'activities',
+  'positions of responsibility': 'positions', 'positions of leadership': 'positions', 'leadership positions': 'positions', 'leadership experience': 'positions', 'leadership and responsibilities': 'positions', 'positions held': 'positions', 'leadership': 'positions',
+  publications: 'publications', 'selected publications': 'publications', 'research publications': 'publications', 'papers and publications': 'publications', presentations: 'publications',
+  languages: 'other', interests: 'other', references: 'other', 'additional information': 'other',
 };
 
 function normalizedHeading(value: string): string {
@@ -97,7 +110,7 @@ function headingForLine(line: string): { section: ResumeSection; inlineContent: 
 }
 
 function extractSections(text: string): ResumeSections {
-  const sections: ResumeSections = { summary: [], experience: [], internships: [], education: [], skills: [], projects: [], certifications: [], achievements: [], activities: [], combinedAwards: [], combinedActivities: [], other: [] };
+  const sections: ResumeSections = { summary: [], experience: [], internships: [], education: [], skills: [], projects: [], certifications: [], achievements: [], activities: [], positions: [], publications: [], combinedAwards: [], combinedActivities: [], other: [] };
   let active: ResumeSection | null = null;
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -250,7 +263,7 @@ function parseExperience(lines: string[]): ResumeAnalysisPayload['workExperience
     }
     const duration = DATE_RANGE.exec(line)?.[0] || line.match(/\b(?:19|20)\d{2}\s*[-–—]\s*\d{2}\b/)?.[0] || '';
     const withoutDuration = (duration ? line.replace(duration, '') : line).replace(/\([^)]*\)/g, '').replace(/[|–—-]+\s*$/, '').trim();
-    const hasRoleCue = /\b(engineer|developer|analyst|manager|designer|consultant|specialist|coordinator|director|assistant|lead|intern|architect|scientist|administrator|associate|technician|officer|teacher|researcher|executive)\b/i.test(withoutDuration);
+    const hasRoleCue = /\b(engineer|developer|analyst|manager|designer|consultant|specialist|coordinator|director|assistant|lead|intern|architect|scientist|administrator|associate|technician|officer|teacher|researcher|executive|president|chair(?:person)?|treasurer|secretary|captain|representative|founder|mentor)\b/i.test(withoutDuration);
     const hasTitleSeparator = /\s(?:[|–—]|\bat\b)\s/i.test(withoutDuration);
     const startsNew = hasRoleCue && (!current || current.highlights.length > 0 || hasTitleSeparator || Boolean(duration));
     if (startsNew) {
@@ -281,6 +294,23 @@ function parseExperience(lines: string[]): ResumeAnalysisPayload['workExperience
     record.highlights = uniqueLines(record.highlights);
     return true;
   });
+}
+
+function descriptiveEvidence(resume: string): string[] {
+  const sections = extractSections(resume);
+  const experiences = [
+    ...parseExperience(sections.experience),
+    ...parseExperience(sections.internships),
+    ...parseExperience(sections.positions),
+  ];
+  const projects = parseProjects(sections.projects);
+  return uniqueLines([
+    ...experiences.flatMap((item) => item.highlights),
+    ...projects.flatMap((item) => [
+      ...item.highlights,
+      ...(item.technologies.length ? [`${item.name} technology list: ${item.technologies.join(', ')}`] : []),
+    ]),
+  ]);
 }
 
 function splitExperienceSections(experienceLines: string[], internshipLines: string[]) {
@@ -332,11 +362,13 @@ function sentenceCaseFirst(text: string): string { return text ? text[0].toUpper
 
 export function analyzeResumeLocally(resume: string): ResumeAnalysisPayload {
   const text = resume.replace(/\u0000/g, '').replace(/\r/g, '').trim();
-  const lower = text.toLowerCase();
   const email = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || '';
-  const phone = text.match(/(?:\+?\d[\d\s().-]{7,}\d)/g)?.find((candidate) => {
+  const contactScan = text
+    .replace(new RegExp(DATE_RANGE.source, 'gi'), ' ')
+    .replace(/\b(?:19|20)\d{2}\b/g, ' ');
+  const phone = contactScan.match(/(?:\+?\d[\d\s().-]{5,}\d)/g)?.find((candidate) => {
     const digits = candidate.match(/\d/g)?.length || 0;
-    return digits >= 7 && !/^(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)?\d{2}|present)$/i.test(candidate.trim());
+    return digits >= 7 && digits <= 15;
   })?.trim() || '';
   const linkedin = text.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[\w/-]+/i)?.[0] || '';
   const github = text.match(/(?:https?:\/\/)?(?:www\.)?(?:github\.com|gitlab\.com)\/[\w/-]+/i)?.[0] || '';
@@ -344,91 +376,189 @@ export function analyzeResumeLocally(resume: string): ResumeAnalysisPayload {
   const technicalSkills = extractSkills(text, TECH_SKILLS);
   const softSkills = extractSkills(text, SOFT_SKILLS).map(sentenceCaseFirst);
   const sections = extractSections(text);
-  const headings = Object.keys(SECTION_PATTERNS).filter((k) => sectionPresent(text, k));
-  const lines = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const detectedSections = new Set<ResumeSection>();
+  for (const line of text.split(/\r?\n/)) {
+    const heading = headingForLine(line);
+    if (heading) detectedSections.add(heading.section);
+  }
+  const headingGroups = ['summary', 'experience', 'internships', 'education', 'skills', 'projects', 'certifications', 'achievements', 'combinedAwards'] as ResumeSection[];
+  const headings = headingGroups.filter((section) => detectedSections.has(section));
+  const sourceLines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const seenScoringLines = new Set<string>();
+  const lines = sourceLines.filter((line) => {
+    const key = cleanResumeLine(line).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!key || seenScoringLines.has(key)) return false;
+    seenScoringLines.add(key);
+    return true;
+  });
   const education = parseEducation(sections.education);
   const projects = parseProjects(sections.projects);
-  const { certifications, achievements, activities } = classifyAwards(sections.certifications, sections.achievements, sections.combinedAwards, sections.combinedActivities);
+  const { certifications, achievements, activities } = classifyAwards(
+    sections.certifications,
+    sections.achievements,
+    sections.combinedAwards,
+    [...sections.combinedActivities, ...sections.activities]
+  );
   const { workExperience, internships } = splitExperienceSections(sections.experience, sections.internships);
-  const bulletLines = lines.filter((line) => /^[-•*▪]\s+/.test(line));
-  void lower;
-  const strongVerbs = ['built', 'developed', 'led', 'designed', 'implemented', 'improved', 'created', 'reduced', 'increased', 'launched', 'automated', 'delivered', 'managed', 'analyzed', 'optimized'];
-  const verbCount = strongVerbs.filter((v) => new RegExp(`\\b${v}\\b`, 'i').test(text)).length;
-  const avgSentenceWords = sentences(text).reduce((n, s) => n + words(s).length, 0) / Math.max(1, sentences(text).length);
-  const longSentences = sentences(text).filter((s) => s.split(/\s+/).length > 30).length;
-  const repeatedPunctuation = /([!?.,])\1{2,}/.test(text);
+  const positionsOfResponsibility = parseExperience(sections.positions);
+  const publications = uniqueLines(sections.publications);
+  const otherInformation = uniqueLines(sections.other);
+  const bulletLines = lines.filter((line) => /^\s*[-•*▪◦‣]+\s+/.test(line));
+  const strongVerbs = ['built', 'developed', 'led', 'designed', 'implemented', 'improved', 'created', 'reduced', 'increased', 'launched', 'automated', 'delivered', 'managed', 'analyzed', 'optimized', 'published', 'organized', 'coordinated', 'presented', 'mentored', 'achieved'];
+  const descriptionLines = uniqueLines([
+    ...workExperience.flatMap((item) => item.highlights),
+    ...internships.flatMap((item) => item.highlights),
+    ...projects.flatMap((item) => item.highlights),
+    ...positionsOfResponsibility.flatMap((item) => item.highlights),
+  ]);
+  const actionVerbCount = strongVerbs.filter((verb) => descriptionLines.some((line) => new RegExp(`\\b${verb}\\b`, 'i').test(line))).length;
+  const contentLines = lines.filter((line) => !headingForLine(line) && !/@|https?:\/\//i.test(line));
+  const lineWordCounts = contentLines.map((line) => words(line).length).filter(Boolean);
+  const longLines = contentLines.filter((line) => words(line).length > 32).length;
+  const repeatedPunctuation = /([!?.,])\1{2,}/.test(lines.join('\n'));
   const allCapsLines = lines.filter((line) => line.length > 3 && line === line.toUpperCase()).length;
-  const wordCount = words(text).length;
+  const scoringText = lines.join('\n');
+  const wordCount = words(scoringText).length;
   const hasEmail = Boolean(email), hasPhone = Boolean(phone);
-  const standardHeadingCount = Object.keys(SECTION_PATTERNS).length;
-  const structure = safeScore((headings.length / standardHeadingCount) * 100 + (bulletLines.length ? 8 : 0) + (text.length > 600 && text.length < 12000 ? 8 : 0));
-  const standardHeadings = safeScore((headings.length / standardHeadingCount) * 100);
-  const keywordScore = safeScore(Math.min(100, technicalSkills.length * 12 + (verbCount ? 20 : 0) + (wordCount > 150 ? 20 : 0)));
-  const skillsScore = safeScore(Math.min(100, technicalSkills.length * 14 + softSkills.length * 5));
-  const readability = safeScore(100 - Math.max(0, avgSentenceWords - 22) * 2 - longSentences * 8 - (repeatedPunctuation ? 10 : 0) - (wordCount < 100 ? 20 : 0));
-  const contactScore = safeScore((hasEmail ? 45 : 0) + (hasPhone ? 35 : 0) + (linkedin || github || location ? 20 : 0));
-  const formatting = safeScore((bulletLines.length ? 30 : 10) + (allCapsLines > 0 ? 20 : 0) + (text.includes('\t') ? 5 : 25) + (lines.length >= 5 ? 25 : 0) + (text.length < 12000 ? 20 : 0));
-  const completeness = safeScore((sectionPresent(text, 'education') ? 30 : 0) + (sectionPresent(text, 'experience') ? 35 : 0) + (sectionPresent(text, 'projects') ? 20 : 0) + (sectionPresent(text, 'summary') ? 15 : 0));
-  const categories = [
-    { category: 'Resume Structure', score: Math.round(structure * 0.15), maxScore: 15, explanation: `Worth up to 15 points. Based on detected standard sections (${headings.length}/${standardHeadingCount}), bullet usage, and document length.` },
-    { category: 'Standard Section Headings', score: Math.round(standardHeadings * 0.10), maxScore: 10, explanation: `Worth up to 10 points. Detected ${headings.length} of ${standardHeadingCount} common headings: ${headings.join(', ') || 'none'}.` },
-    { category: 'Keyword Relevance', score: Math.round(keywordScore * 0.15), maxScore: 15, explanation: `Worth up to 15 points. Uses ${technicalSkills.length} terms from the built-in technical vocabulary and ${verbCount} distinct action verb${verbCount === 1 ? '' : 's'}; this is not job-specific without a job description.` },
-    { category: 'Skills Alignment', score: Math.round(skillsScore * 0.15), maxScore: 15, explanation: `Worth up to 15 points. Detected ${technicalSkills.length} technical and ${softSkills.length} soft skill terms from a transparent local phrase list.` },
-    { category: 'Readability & Clarity', score: Math.round(readability * 0.15), maxScore: 15, explanation: `Worth up to 15 points. Estimated from average sentence length (${Math.round(avgSentenceWords)} words), very long sentences, and repeated punctuation.` },
-    { category: 'Contact Information', score: Math.round(contactScore * 0.10), maxScore: 10, explanation: `Worth up to 10 points. Email ${hasEmail ? 'found' : 'not found'}, phone ${hasPhone ? 'found' : 'not found'}, and a profile/location ${linkedin || github || location ? 'found' : 'not found'}.` },
-    { category: 'Formatting Compatibility', score: Math.round(formatting * 0.10), maxScore: 10, explanation: `Worth up to 10 points. Checks plain-text line structure, bullet use, tabs, all-caps headings, and length; visual layout is not available from extracted text.` },
-    { category: 'Education & Experience Completeness', score: Math.round(completeness * 0.10), maxScore: 10, explanation: 'Worth up to 10 points. Checks whether education, experience, projects, and summary sections are present.' },
-  ];
-  const overallScore = categories.reduce((sum, c) => sum + c.score, 0);
+  const populated = {
+    summary: sections.summary.some((line) => cleanResumeLine(line).length > 0),
+    education: education.some((item) => item.institution || item.degree || item.field),
+    skills: technicalSkills.length + softSkills.length > 0,
+    experience: workExperience.length + internships.length + positionsOfResponsibility.length > 0,
+    projects: projects.length > 0,
+    extras: certifications.length + achievements.length + activities.length + publications.length + otherInformation.length > 0,
+  };
+  const populatedCount = Object.values(populated).filter(Boolean).length;
+  const hasExamples = descriptionLines.length > 0;
+  const supportedTechnicalSkills = technicalSkills.filter((skill) => containsPhrase([
+    ...workExperience.flatMap((item) => item.highlights),
+    ...internships.flatMap((item) => item.highlights),
+    ...positionsOfResponsibility.flatMap((item) => item.highlights),
+    ...projects.flatMap((item) => [item.name, ...item.highlights, ...item.technologies]),
+  ].join('\n'), skill));
+  const listedTechnicalSkills = extractSkills(sections.skills.join('\n'), TECH_SKILLS);
+  const summaryText = sections.summary.join(' ').trim();
+  const experienceText = sections.experience.concat(sections.internships).join('\n');
+  const experienceRecordCount = workExperience.length + internships.length;
+  const describedExperienceCount = [...workExperience, ...internships].filter((item) => item.highlights.length > 0).length;
+  const describedProjectCount = projects.filter((item) => item.highlights.length > 0).length;
+  const avgLineWords = lineWordCounts.reduce((sum, count) => sum + count, 0) / Math.max(1, lineWordCounts.length);
+  const readability = safeScore(100 - Math.max(0, avgLineWords - 22) * 2 - longLines * 10 - (repeatedPunctuation ? 10 : 0) - (wordCount < 60 ? 20 : 0));
+  const descriptionQuality = (items: string[]) => {
+    const unique = uniqueLines(items);
+    if (!unique.length) return 0;
+    const actionRatio = unique.filter((line) => strongVerbs.some((verb) => new RegExp(`\\b${verb}\\b`, 'i').test(line))).length / unique.length;
+    const detailRatio = unique.filter((line) => words(line).length >= 7).length / unique.length;
+    const outcomeRatio = unique.filter((line) => /\b\d+(?:\.\d+)?\s*%|\b(?:reduced|increased|improved|saved|delivered|achieved|resulted|launched)\b/i.test(line)).length / unique.length;
+    return safeScore(30 + actionRatio * 30 + detailRatio * 25 + outcomeRatio * 15);
+  };
+  const experienceDescriptionScore = descriptionQuality([...workExperience, ...internships].flatMap((item) => item.highlights));
+  const projectDescriptionScore = descriptionQuality(projects.flatMap((item) => item.highlights));
+  const verbCount = actionVerbCount;
+  // Summary is optional and must not lower the core completeness score.
+  const populatedCoreSections = [populated.education, populated.skills, populated.experience || populated.projects].filter(Boolean).length;
+  const populatedNonSummaryGroups = [populated.education, populated.skills, populated.experience, populated.projects, populated.extras].filter(Boolean).length;
+  const structure = safeScore(populatedCoreSections / 3 * 75 + populatedNonSummaryGroups / 5 * 25);
+  const standardHeadingGroups = [
+    detectedSections.has('experience') || detectedSections.has('internships'),
+    detectedSections.has('education'), detectedSections.has('skills'), detectedSections.has('projects'),
+    detectedSections.has('certifications') || detectedSections.has('achievements') || detectedSections.has('combinedAwards'),
+  ].filter(Boolean).length;
+  const standardHeadingCount = 5;
+  const standardHeadings = safeScore(standardHeadingGroups / standardHeadingCount * 100);
+  const keywordScore = safeScore(Math.min(100, technicalSkills.length * 12));
+  const skillsScore = safeScore(Math.min(50, listedTechnicalSkills.length * 12) + Math.min(50, supportedTechnicalSkills.length * 15));
+  const contactScore = safeScore((hasEmail ? 40 : 0) + (hasPhone ? 30 : 0) + (linkedin || github ? 15 : 0) + (location ? 15 : 0));
+  const formatting = safeScore((bulletLines.length ? 30 : 10) + (headings.length >= 4 ? 25 : headings.length * 5) + (allCapsLines > 0 ? 15 : 0) + (!scoringText.includes('\t') ? 15 : 0) + (lines.length >= 8 ? 15 : 0));
+  const completeness = safeScore(populatedCoreSections / 4 * 100);
   const missingInformation = [
-    !email && 'Email address', !phone && 'Phone number', !sectionPresent(text, 'summary') && 'Professional summary or objective',
-    !sectionPresent(text, 'experience') && 'Work experience', !sectionPresent(text, 'education') && 'Education',
-    !technicalSkills.length && 'Technical skills', !sectionPresent(text, 'projects') && 'Projects (if relevant)',
+    !email && 'Email address not detected in extracted text',
+    !phone && 'Phone number not detected in extracted text',
+    !populated.education && 'Education details not detected in extracted text',
+    !populated.skills && 'Technical or soft skills not detected in extracted text',
+    !populated.summary && 'Professional summary or objective not detected (optional)',
+    !experienceRecordCount && !projects.length && 'Work experience, internship, or project entries not detected',
   ].filter(Boolean) as string[];
+  const requiredMissingInformation = missingInformation.filter((item) => !/\(optional\)/i.test(item));
+  const informationDetectionScore = safeScore(100 - requiredMissingInformation.length * 20);
+  const detectedLabels = [
+    populated.summary && 'summary', populated.education && 'education', populated.skills && 'skills',
+    experienceRecordCount > 0 && 'work/internship entries', populated.projects && 'projects', populated.extras && 'additional sections',
+  ].filter(Boolean) as string[];
+  const descriptionEvidence = descriptionLines.slice(0, 3);
+  const category = (name: string, maxScore: number, rawScore: number, explanation: string, evidence: string[], missing: string[], recommendation: string): AtsCategoryScore => ({
+    category: name,
+    score: Math.round(safeScore(rawScore) * maxScore / 100),
+    maxScore,
+    explanation: `${Math.round(safeScore(rawScore))}/100 for this check; contributes up to ${maxScore} points to the total. ${explanation}`,
+    evidence,
+    missing,
+    recommendation,
+  });
+  const categories = [
+    category('Resume Structure', 15, structure, `Content was detected in ${populatedCount} section groups (${detectedLabels.join(', ') || 'none'}). Structure weights education, skills, and experience/projects as core signals; an optional summary does not affect this score. Empty headings do not count.`, detectedLabels, populatedCoreSections < 3 ? ['One or more core content groups are not detected.'] : [], 'Use clear, populated sections; headings alone do not raise this score.'),
+    category('Standard Section Headings', 10, standardHeadings, `Recognized ${standardHeadingGroups} of ${standardHeadingCount} common heading groups: ${headings.filter((heading) => heading !== 'summary').join(', ') || 'none'}. The summary heading is optional and is not counted.`, headings.filter((heading) => heading !== 'summary'), standardHeadingGroups < standardHeadingCount ? ['Some common headings are not present or not recognized.'] : [], 'Use conventional headings where they fit your actual background; optional sections are not required.'),
+    category('Searchable Skill Terms', 15, keywordScore, `Detected ${technicalSkills.length} distinct technical skill phrases from the built-in vocabulary. This is phrase coverage only, not proof of competency or a job-specific match.`, technicalSkills.slice(0, 8), technicalSkills.length ? [] : ['No terms from the local skill vocabulary were found.'], 'Only list skills you can support with real experience; compare against a job description for relevance.'),
+    category('Skills Supported by Content', 15, skillsScore, `${listedTechnicalSkills.length} technical terms appear in the skills section and ${supportedTechnicalSkills.length} also appear in experience, internship, project, or leadership examples.`, supportedTechnicalSkills.slice(0, 8), listedTechnicalSkills.length > supportedTechnicalSkills.length ? ['Some listed technical skills have no matching example in extracted descriptions.'] : [], 'Add truthful examples showing how relevant skills were used.'),
+    category('Readability Signals', 15, readability, `Average ${Math.round(avgLineWords)} words per extracted content line; ${longLines} long lines and ${repeatedPunctuation ? 'repeated punctuation found' : 'no repeated punctuation found'}. This does not run a full grammar or spelling checker.`, [`Average line length: ${Math.round(avgLineWords)} words`, `Long lines: ${longLines}`], longLines ? ['Some extracted lines are long and may be harder to scan.'] : [], 'Keep bullets concise and review grammar and spelling manually.'),
+    category('Contact Information', 10, contactScore, `Email ${hasEmail ? 'detected' : 'not detected'}, phone ${hasPhone ? 'detected' : 'not detected'}, profile link ${linkedin || github ? 'detected' : 'not detected'}, location ${location ? 'detected' : 'not detected'}.`, [email, phone, linkedin, github, location].filter(Boolean), [!hasEmail && 'Email', !hasPhone && 'Phone'].filter(Boolean) as string[], 'Place current contact details near the top of the resume.'),
+    category('Text Formatting Compatibility', 10, formatting, `Checks extracted headings, bullet markers, tabs, and line structure only. Visual layout, columns, fonts, and tables cannot be reliably judged from plain text.`, [`Recognized headings: ${headings.length}`, `Bullets: ${bulletLines.length}`], [], 'Use a simple, selectable-text layout and verify the exported document visually.'),
+    category('Content Completeness', 10, completeness, `${populatedCoreSections} of 3 core groups contain data: education, skills, and experience or projects. A summary is optional and does not reduce this score.`, detectedLabels, missingInformation, 'Review items marked not detected; they may be absent or missed by text extraction.'),
+  ];
+  const overallScore = categories.reduce((sum, item) => sum + item.score, 0);
+  const actionVerbLines = descriptionLines.filter((line) => strongVerbs.some((verb) => new RegExp(`\\b${verb}\\b`, 'i').test(line)));
   const strengths = [
-    technicalSkills.length > 0 && `Lists ${technicalSkills.length} detectable technical skills.`,
-    bulletLines.length > 0 && `Uses ${bulletLines.length} bullet point${bulletLines.length === 1 ? '' : 's'} to separate content.`,
-    verbCount > 2 && `Includes ${verbCount} different action verbs.`,
-    hasEmail && hasPhone && 'Includes both an email address and phone number.',
-    headings.length >= 4 && 'Uses several recognizable resume section headings.',
+    hasEmail && 'An email address is present in the extracted text.',
+    hasPhone && 'A phone number is present in the extracted text.',
+    education.length > 0 && `Education details were detected: ${education.slice(0, 2).map((item) => [item.degree, item.institution].filter(Boolean).join(' at ')).join('; ')}.`,
+    projects.length > 0 && `${projects.length} project${projects.length === 1 ? '' : 's'} detected${projects[0]?.name ? `, including “${projects[0].name}”` : ''}.`,
+    supportedTechnicalSkills.length > 0 && `These skills also appear in experience or project descriptions: ${supportedTechnicalSkills.slice(0, 5).join(', ')}.`,
+    describedExperienceCount > 0 && `${describedExperienceCount} of ${experienceRecordCount} work/internship entries include extracted descriptions.`,
   ].filter(Boolean) as string[];
   const weaknesses = [
-    !hasEmail && 'No email address was detected.', !hasPhone && 'No phone number was detected.',
-    missingInformation.length > 0 && `Missing or undetected sections/details: ${missingInformation.join(', ')}.`,
-    longSentences > 0 && `${longSentences} sentence(s) exceed 30 words and may be hard to scan.`,
-    !bulletLines.length && 'No bullet points were detected in the extracted text.',
-    wordCount < 150 && 'The extracted resume is short; confirm that parsing captured all pages and content.',
+    !hasEmail && 'No email address was detected in extracted text.',
+    !hasPhone && 'No phone number was detected in extracted text.',
+    missingInformation.length > 0 && `Not detected in extracted text: ${missingInformation.join('; ')}.`,
+    experienceRecordCount > 0 && describedExperienceCount < experienceRecordCount && 'Some work or internship entries have no extracted description bullets.',
+    projects.length > 0 && describedProjectCount < projects.length && 'Some project entries have no extracted description bullets.',
+    longLines > 0 && `${longLines} extracted line(s) exceed 32 words and may be difficult to scan.`,
+    technicalSkills.length > listedTechnicalSkills.length && 'Some detected technical terms appear outside a dedicated skills section.',
   ].filter(Boolean) as string[];
   const improvementRecommendations = [
-    !sectionPresent(text, 'summary') ? 'Add a short professional summary tailored to the roles you want.' : 'Keep the summary specific and use evidence already present in the experience section.',
-    !bulletLines.length ? 'Use concise bullets for responsibilities and achievements.' : 'Start bullets with clear action verbs and keep each bullet focused on one outcome.',
-    !email || !phone ? 'Add current contact information that recruiters can use.' : 'Keep contact details in selectable text near the top of the resume.',
-  ];
+    !populated.summary ? 'A summary was not detected. Add one only if useful for the target role; this section is optional.' : '',
+    !hasEmail || !hasPhone ? 'Verify that current contact details are present in selectable text near the top of the resume.' : '',
+    describedExperienceCount < experienceRecordCount ? 'Add concise, factual bullets to work or internship entries that currently have no descriptions.' : '',
+    describedProjectCount < projects.length ? 'Add a short description of your actual contribution to projects that currently have no details.' : '',
+    technicalSkills.length > listedTechnicalSkills.length ? 'Move relevant, substantiated technical skills into a clearly labeled skills section.' : '',
+    longLines > 0 ? 'Review the long extracted lines and split them into shorter points where that preserves the original meaning.' : '',
+  ].filter(Boolean);
+  if (!improvementRecommendations.length) improvementRecommendations.push('No high-priority issue was found by these text-based checks; review the extracted content for accuracy and tailor it to a specific role.');
   const actionableSuggestions = [
-    technicalSkills.length ? `Review the skills list for role-relevant terms already supported by your experience: ${technicalSkills.slice(0, 8).join(', ')}.` : 'Add a skills section containing only tools and skills you can substantiate.',
-    'Add measurable outcomes only when you can verify the numbers from your own work.',
-    'Use a simple single-column layout and standard headings for reliable text extraction.',
+    'Check every extracted entry against the source document; text extraction may miss content in columns, tables, or image-only areas.',
+    'Do not add a skill, achievement, qualification, or metric unless it accurately reflects your experience.',
   ];
-  const areaEvaluations = [
-    ['Resume structure', structure, `Detected ${headings.length} standard sections and ${bulletLines.length} bullets.`],
-    ['Grammar and spelling', readability, `Automated proxy only: average sentence length ${Math.round(avgSentenceWords)} words; spelling is not fully checked.`],
-    ['Professional language', safeScore(40 + verbCount * 7), `Found ${verbCount} distinct action verbs from a local list.`],
-    ['Skills presentation', skillsScore, `Detected ${technicalSkills.length} technical and ${softSkills.length} soft skills.`],
-    ['Experience descriptions', safeScore((sectionPresent(text, 'experience') ? 50 : 0) + Math.min(50, bulletLines.length * 8)), `${workExperience.length + internships.length} role entries and ${bulletLines.length} bullets detected.`],
-    ['Project descriptions', safeScore((sectionPresent(text, 'projects') ? 60 : 0) + Math.min(40, projects.length * 15)), `${projects.length} project-like lines detected.`],
-    ['Formatting and readability', safeScore((formatting + readability) / 2), 'Estimated from extracted text only; visual formatting cannot be assessed here.'],
-    ['Missing or incomplete sections', safeScore(100 - missingInformation.length * 18), `${missingInformation.length} missing or undetected items.`],
-  ].map(([area, score, findings]) => ({ area: String(area), score: Number(score), status: status(Number(score)), findings: String(findings) }));
+  const areaEvaluations: AreaEvaluation[] = [
+    { area: 'Resume structure', score: structure, status: status(structure, populatedCount > 0), findings: `Content detected in ${populatedCount} section groups; empty headings do not count.`, evidence: detectedLabels, recommendation: 'Populate relevant standard sections and check the extracted text.' },
+    { area: 'Readability signals', score: readability, status: status(readability, contentLines.length > 0), findings: `Average ${Math.round(avgLineWords)} words per content line; ${longLines} lines exceed 32 words. Full grammar/spelling validation is not available.`, evidence: [`${Math.round(avgLineWords)} words per line on average`, `${longLines} long lines`], recommendation: 'Review long lines and proofread manually.' },
+    { area: 'Evidence-based writing', score: descriptionQuality(descriptionLines), status: status(descriptionQuality(descriptionLines), hasExamples), findings: `${actionVerbLines.length} of ${descriptionLines.length} distinct experience/project/leadership description lines use a detected action verb. Numeric results are not required, but must be verifiable if included.`, evidence: descriptionEvidence, recommendation: 'Use clear action and task details; include outcomes only when you can verify them.' },
+    { area: 'Skills presentation', score: skillsScore, status: status(skillsScore, technicalSkills.length + softSkills.length > 0), findings: `${listedTechnicalSkills.length} detected technical terms are listed in the skills section; ${supportedTechnicalSkills.length} also appear in experience/project evidence. Terms alone do not establish proficiency.`, evidence: supportedTechnicalSkills.slice(0, 5), recommendation: 'Show truthful examples for the most relevant listed skills.' },
+    { area: 'Experience descriptions', score: experienceDescriptionScore, status: status(experienceDescriptionScore, experienceRecordCount > 0 && describedExperienceCount > 0), findings: `${describedExperienceCount} of ${experienceRecordCount} detected work/internship entries include descriptions.`, evidence: uniqueLines([...workExperience, ...internships].flatMap((item) => item.highlights)).slice(0, 3), recommendation: 'Describe actual responsibilities and outcomes for roles with no extracted bullets.' },
+    { area: 'Project descriptions', score: projectDescriptionScore, status: status(projectDescriptionScore, projects.length > 0 && describedProjectCount > 0), findings: `${describedProjectCount} of ${projects.length} detected projects include descriptions.`, evidence: uniqueLines(projects.flatMap((item) => item.highlights)).slice(0, 3), recommendation: 'Explain your contribution and the tools used, if those details are in the source or can be verified.' },
+    { area: 'Formatting compatibility', score: formatting, status: status(formatting, lines.length > 0), findings: `Plain-text checks found ${headings.length} standard headings and ${bulletLines.length} bullets. Columns, tables, fonts, and visual alignment are not evaluated.`, evidence: [`${headings.length} recognized headings`, `${bulletLines.length} bullet markers`], recommendation: 'Use clear headings and selectable text; inspect PDF/DOCX layout separately.' },
+    { area: 'Information detection', score: informationDetectionScore, status: status(informationDetectionScore, populatedCoreSections > 0 && requiredMissingInformation.length === 0), findings: `${requiredMissingInformation.length} required details or sections and ${missingInformation.length - requiredMissingInformation.length} optional item(s) were not detected in the extracted text. This does not prove they are absent from the original file.`, evidence: detectedLabels, recommendation: 'Compare each not-detected item with the source before deciding it is missing.' },
+  ];
   return {
     candidateName: titleFrom(text), contactDetails: { email, phone, location, linkedin, githubOrPortfolio: github },
-    professionalSummary: sectionText(text, 'summary').split('\n').slice(0, 5).join(' ').slice(0, 1000),
+    professionalSummary: summaryText.split('\n').slice(0, 8).join(' ').slice(0, 1500),
     education, technicalSkills, softSkills, workExperience, internships, projects, certifications, achievements, activities,
-    areaEvaluations, strengths: strengths.length ? strengths : ['Resume text was extracted and evaluated using local checks.'],
-    weaknesses: weaknesses.length ? weaknesses : ['No major issue was detected by the limited local checks.'],
+    positionsOfResponsibility, publications, otherInformation,
+    analysisNotes: ['These are local text heuristics, not an official ATS result or a full grammar check.', 'Items marked “not detected” may be absent or may have been missed by document text extraction; verify them against the original resume.'],
+    areaEvaluations, strengths: strengths.length ? strengths : ['No specific strengths could be substantiated by the current text checks.'],
+    weaknesses: weaknesses.length ? weaknesses : ['No specific weaknesses were detected by these limited text checks.'],
     missingInformation, improvementRecommendations, actionableSuggestions,
     atsEvaluation: {
       overallScore,
-      disclaimer: 'This 0–100 score is a transparent heuristic calculated from the category checks shown. It is not an official score and does not represent any specific ATS platform. Keyword relevance is not job-specific unless you also compare a job description.',
+      disclaimer: 'This 0–100 score is a weighted, reproducible text heuristic, not an official ATS result. Categories show their point contribution, evidence, missing signals, and a next step. Skill phrases are not proof of competency; use Job Matching for role-specific comparison.',
       categories,
       strengths,
       issues: weaknesses,
@@ -454,44 +584,80 @@ function extractKeywords(text: string): string[] {
 export function matchJobLocally(resume: string, jd: string): JobMatchPayload {
   const resumeTech = extractSkills(resume, TECH_SKILLS), jobTech = extractSkills(jd, TECH_SKILLS);
   const resumeSoft = extractSkills(resume, SOFT_SKILLS).map(sentenceCaseFirst), jobSoft = extractSkills(jd, SOFT_SKILLS).map(sentenceCaseFirst);
+  const evidenceLines = descriptiveEvidence(resume);
+  const evidenceText = evidenceLines.join('\n');
+  const classify = (skill: string): 'Matched' | 'Partial' | 'Missing' => !containsPhrase(resume, skill) ? 'Missing' : containsPhrase(evidenceText, skill) ? 'Matched' : 'Partial';
+  const importance = (skill: string): 'Must Have' | 'Preferred' => {
+    const lines = jd.split(/\r?\n/);
+    const relevantLines = lines.filter((line) => containsPhrase(line, skill));
+    if (relevantLines.some((line) => /\b(preferred|nice to have|bonus|desirable|desired|optional|plus)\b/i.test(line))) return 'Preferred';
+    if (relevantLines.some((line) => /\b(required|must have|minimum qualifications|basic qualifications|essential)\b/i.test(line))) return 'Must Have';
+    return 'Must Have'; // Explicit or unmarked requirements are conservatively treated as required.
+  };
+  const technicalStatus = new Map(jobTech.map((skill) => [skill, classify(skill)]));
+  const softStatus = new Map(jobSoft.map((skill) => [skill, classify(skill)]));
   const allJobTerms = extractKeywords(jd);
-  const resumeTokens = new Set(words(resume)), jobTokens = [...new Set(words(jd))];
   const matchedKeywords = allJobTerms.filter((term) => containsPhrase(resume, term));
-  const requiredCount = Math.max(1, jobTokens.length);
-  const overlap = jobTokens.filter((t) => resumeTokens.has(t)).length / requiredCount;
-  const skillsRatio = jobTech.length ? jobTech.filter((s) => resumeTech.includes(s)).length / jobTech.length : overlap;
-  const softRatio = jobSoft.length ? jobSoft.filter((s) => resumeSoft.includes(s)).length / jobSoft.length : overlap;
-  const compatibilityScore = safeScore(overlap * 45 + skillsRatio * 45 + softRatio * 10);
+  const weighted = [...jobTech, ...jobSoft].reduce((total, skill) => {
+    const isTechnical = jobTech.includes(skill);
+    const priority = isTechnical ? importance(skill) : 'Preferred';
+    const weight = priority === 'Must Have' ? 2 : 1;
+    const state = isTechnical ? technicalStatus.get(skill) : softStatus.get(skill);
+    return total + weight * (state === 'Matched' ? 1 : state === 'Partial' ? 0.5 : 0);
+  }, 0);
+  const totalWeight = [...jobTech, ...jobSoft].reduce((total, skill) => total + ((jobTech.includes(skill) && importance(skill) === 'Must Have') ? 2 : 1), 0);
+  const compatibilityScore = totalWeight ? safeScore(weighted / totalWeight * 100) : 0;
   const title = jd.split(/\r?\n/).map(s=>s.trim()).find(s=>s.length>5 && s.length<120) || 'Target role';
-  const missing = jobTech.filter((s) => !resumeTech.includes(s));
-  const present = jobTech.filter((s) => resumeTech.includes(s));
-  const skillComparison: JobMatchPayload['skillComparison'] = jobTech.map((skill) => ({ skill, category: 'Technical', requiredImportance: 'Must Have', candidateStatus: resumeTech.includes(skill) ? 'Matched' : 'Missing', evidenceInResume: resumeTech.includes(skill) ? `Found “${skill}” in resume text.` : 'No exact phrase match found in resume text.' }));
-  jobSoft.forEach((skill) => skillComparison.push({ skill: sentenceCaseFirst(skill), category: 'Soft', requiredImportance: 'Preferred', candidateStatus: resumeSoft.includes(skill) ? 'Matched' : 'Missing', evidenceInResume: resumeSoft.includes(skill) ? `Found “${skill}” in resume text.` : 'No exact phrase match found in resume text.' }));
+  const missing = jobTech.filter((skill) => technicalStatus.get(skill) === 'Missing');
+  const present = jobTech.filter((skill) => technicalStatus.get(skill) === 'Matched');
+  const partialTechnical = jobTech.filter((skill) => technicalStatus.get(skill) === 'Partial');
+  const partialSoft = jobSoft.filter((skill) => softStatus.get(skill) === 'Partial');
+  const skillComparison: JobMatchPayload['skillComparison'] = jobTech.map((skill) => {
+    const state = technicalStatus.get(skill)!;
+    const evidence = state === 'Missing' ? 'No phrase match found in extracted resume text.' : state === 'Partial' ? `“${skill}” appears in the resume, but no matching example was found in experience, project, leadership, achievement, or publication text.` : (evidenceText.split(/\r?\n/).find((line) => containsPhrase(line, skill)) || '').slice(0, 220);
+    return { skill, category: 'Technical', requiredImportance: importance(skill), candidateStatus: state, evidenceInResume: evidence };
+  });
+  jobSoft.forEach((skill) => {
+    const state = softStatus.get(skill)!;
+    const evidence = state === 'Missing' ? 'No phrase match found in extracted resume text.' : state === 'Partial' ? `“${skill}” appears in the resume, but no matching example was found in experience, project, leadership, achievement, or publication text.` : (evidenceText.split(/\r?\n/).find((line) => containsPhrase(line, skill)) || '').slice(0, 220);
+    skillComparison.push({ skill, category: 'Soft', requiredImportance: 'Preferred', candidateStatus: state, evidenceInResume: evidence });
+  });
   const recommendations = [
-    `The resume and job description share about ${Math.round(overlap * 100)}% of normalized non-stopword terms. Review the overlapping terms for context, not just repetition.`,
-    missing.length ? `If truthful, describe relevant experience with these currently undetected requirements: ${missing.join(', ')}.` : 'The listed technical requirements were found; make sure each is supported by a concrete experience or project example.',
+    `The ${compatibilityScore}% heuristic weights required skill phrases twice as heavily as preferred phrases; a skill-list-only mention receives partial credit, while an example in extracted experience/project text receives full credit. This is not a hiring prediction.`,
+    partialTechnical.length || partialSoft.length ? `Add a factual example for listed skills that currently lack supporting descriptions: ${[...partialTechnical, ...partialSoft].join(', ')}.` : '',
+    missing.length ? `If you genuinely have these skills, add truthful evidence for currently undetected requirements: ${missing.join(', ')}.` : 'No technical requirement phrase was completely absent; review whether each match is supported by the original resume.',
     'Do not add a keyword unless it accurately describes your skills or experience.',
   ];
   return {
     jobTitle: title.slice(0, 160), compatibilityScore,
     matchingTechnicalSkills: present, missingTechnicalSkills: missing,
-    matchingSoftSkills: jobSoft.filter((s) => resumeSoft.includes(s)).map(sentenceCaseFirst),
-    missingSoftSkills: jobSoft.filter((s) => !resumeSoft.includes(s)).map(sentenceCaseFirst),
-    relevantExperience: resume.split(/\r?\n/).filter(l => /\b(experience|engineer|developer|analyst|intern|manager|lead)\b/i.test(l)).slice(0,5),
+    matchingSoftSkills: jobSoft.filter((s) => softStatus.get(s) === 'Matched'),
+    missingSoftSkills: jobSoft.filter((s) => softStatus.get(s) === 'Missing'),
+    relevantExperience: evidenceLines.slice(0, 5),
     relevantProjects: parseProjects(extractSections(resume).projects).map((project) => `${project.name}${project.highlights.length ? ` — ${project.highlights.slice(0, 2).join(' ')}` : ''}`).slice(0, 5),
     keywordsFound: matchedKeywords, keywordsMissing: allJobTerms.filter((t) => !containsPhrase(resume, t)).slice(0,25),
-    alignmentSuggestions: recommendations, skillComparison,
+    alignmentSuggestions: recommendations.filter(Boolean), skillComparison,
+    requiredTechnicalSkills: jobTech.filter((skill) => importance(skill) === 'Must Have'),
+    preferredTechnicalSkills: jobTech.filter((skill) => importance(skill) === 'Preferred'),
+    partialTechnicalSkills: partialTechnical,
+    partialSoftSkills: partialSoft,
   };
 }
 
 export function analyzeSkillGapLocally(resume: string, jd: string): SkillGapPayload {
-  const matched = extractSkills(resume, TECH_SKILLS), required = extractSkills(jd, TECH_SKILLS);
-  const missing = required.filter((s) => !matched.includes(s));
+  const matched = extractSkills(resume, TECH_SKILLS), all = extractSkills(jd, TECH_SKILLS);
+  const lines = jd.split(/\r?\n/);
+  const preferredSkills = all.filter((skill) => lines.some((line) => containsPhrase(line, skill) && /\b(preferred|nice to have|bonus|desirable|desired|optional|plus)\b/i.test(line)));
+  const requiredSkills = all.filter((skill) => !preferredSkills.includes(skill));
+  const missing = all.filter((s) => !matched.includes(s));
+  const missingRequiredSkills = requiredSkills.filter((s) => !matched.includes(s));
+  const missingPreferredSkills = preferredSkills.filter((s) => !matched.includes(s));
   return {
     existingSkills: matched,
     missingSkills: missing,
-    skillsNeedingImprovement: matched.filter((s) => containsPhrase(jd, s) && new RegExp(`\\b(beginner|familiar|basic|learning|exposure)\\b`, 'i').test(jd)),
-    learningPriorities: missing.slice(0, 12).map((skill) => ({ skill, level: 'Unclassified', rationale: `The job description mentions ${skill}, but no exact match was found in the resume. Verify whether this is a real gap before prioritizing it.`, estimatedFocus: 'Self-assess' })),
+    requiredSkills, preferredSkills, missingRequiredSkills, missingPreferredSkills,
+    skillsNeedingImprovement: matched.filter((skill) => lines.some((line) => containsPhrase(line, skill) && /\b(beginner|familiar|basic|learning|exposure)\b/i.test(line))),
+    learningPriorities: missing.slice(0, 12).map((skill) => ({ skill, level: 'Unclassified', rationale: `${preferredSkills.includes(skill) ? 'Preferred' : 'Required'} job-description phrase “${skill}” was not found in the resume text. Verify whether this is a real gap before prioritizing it.`, estimatedFocus: 'Self-assess' })),
     recommendedResources: missing.slice(0, 12).map((skill) => ({ skill, resourceTitle: `${skill} official documentation`, resourceType: 'Official documentation', description: `Search for the official ${skill} documentation or a hands-on beginner tutorial. Resource links are not generated or verified by this local analyzer.` })),
   };
 }
@@ -507,6 +673,14 @@ export function improveSectionLocally(content: string, section: string): Improve
   if (content !== content.trim()) changes.push('Removed leading or trailing whitespace.');
   if (/\n/.test(content) && cleaned.length) changes.push('Kept separate points as individual bullets.');
   if (cleaned.some(s => /^[a-z]/.test(s))) changes.push('Capitalized the first character of each point.');
+  const descriptionSignals = cleaned.map((line) => ({
+    hasAction: /\b(built|developed|led|designed|implemented|improved|created|reduced|increased|launched|automated|delivered|managed|analyzed|optimized|organized|coordinated|presented|mentored)\b/i.test(line),
+    long: words(line).length > 32,
+    hasOutcome: /\b\d+(?:\.\d+)?\s*%|\b(?:reduced|increased|improved|saved|delivered|achieved)\b/i.test(line),
+  }));
+  if (descriptionSignals.some((item) => !item.hasAction)) changes.push(`Review “${section}” points without a clear action verb; state what you personally did, if that detail is accurate.`);
+  if (descriptionSignals.some((item) => item.long)) changes.push('Split unusually long points into shorter statements while preserving the facts.');
+  if (descriptionSignals.length && descriptionSignals.every((item) => !item.hasOutcome)) changes.push('No outcome signal was detected; include a result only when it is factual and verifiable.');
   if (!changes.length) changes.push('Kept the wording close to your original text; no facts or metrics were added.');
   return { improvedContent, explanation: `Rule-based formatting suggestions for “${section}”. This does not use a generative model; review every edit and keep only changes that preserve your meaning.`, keyChanges: [...changes, 'No qualifications, responsibilities, or metrics were invented.'] };
 }
@@ -542,6 +716,8 @@ export function evaluateInterviewLocally(question: string, answer: string, resum
 
 export function recommendCareersLocally(resume: string): CareerRecommendationsPayload {
   const skills = extractSkills(resume, TECH_SKILLS);
+  const evidenceLines = descriptiveEvidence(resume);
+  const evidenceText = evidenceLines.join('\n');
   const groups: [string,string[]][] = [
     ['Frontend Developer', ['React','Vue','Angular','JavaScript','TypeScript','HTML','CSS']],
     ['Backend Developer', ['Node.js','Express','Python','Java','SQL','PostgreSQL','REST API','Django','FastAPI']],
@@ -552,9 +728,10 @@ export function recommendCareersLocally(resume: string): CareerRecommendationsPa
   ];
   const roles = groups.map(([jobTitle, required]) => {
     const relevantSkills = required.filter(s=>skills.includes(s));
+    const evidencedSkills = relevantSkills.filter((skill) => containsPhrase(evidenceText, skill));
     const skillsToDevelop = required.filter(s=>!skills.includes(s));
-    const fit = relevantSkills.length >= 4 ? 'Strong Alignment' : relevantSkills.length >= 2 ? 'Growing Fit' : 'Stretch Opportunity';
-    return { jobTitle, fitLevel: fit as 'Strong Alignment'|'Growing Fit'|'Stretch Opportunity', whyItMatches: `${relevantSkills.length} of ${required.length} role-associated terms were found in the resume text. This is vocabulary overlap, not a qualification assessment.`, relevantSkills, skillsToDevelop, suggestedNextSteps: ['Compare this role’s real requirements with your interests and experience.', relevantSkills.length ? `Prepare examples showing how you used ${relevantSkills.slice(0,3).join(', ')}.` : 'Review entry-level role requirements before investing in new training.'] };
+    const fit = evidencedSkills.length >= 3 && relevantSkills.length >= 4 ? 'Strong Alignment' : evidencedSkills.length > 0 || relevantSkills.length >= 2 ? 'Growing Fit' : 'Stretch Opportunity';
+    return { jobTitle, fitLevel: fit as 'Strong Alignment'|'Growing Fit'|'Stretch Opportunity', whyItMatches: `${evidencedSkills.length} of ${required.length} role-associated phrases appear in project, experience, or leadership descriptions; ${relevantSkills.length} appear anywhere in the resume. Listed terms without an example are not treated as demonstrated proficiency.`, relevantSkills, skillsToDevelop, evidence: evidenceLines.filter((line) => required.some((skill) => evidencedSkills.includes(skill) && containsPhrase(line, skill))).slice(0, 4), suggestedNextSteps: ['Compare these exploratory signals with actual job requirements and your interests.', evidencedSkills.length ? `Prepare examples showing your own use of ${evidencedSkills.slice(0,3).join(', ')}.` : relevantSkills.length ? 'Add factual project or work examples for listed skills, if you have them.' : 'Review entry-level role requirements before investing in new training.'] };
   }).sort((a,b)=>b.relevantSkills.length-a.relevantSkills.length).slice(0,5);
   return { disclaimer: 'Exploratory role suggestions from exact local skill phrase matches only. They do not predict job eligibility or hiring outcomes.', roles };
 }
